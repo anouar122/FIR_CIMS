@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Analytics Dashboard{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    
+    {# Header #}
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>📊 Analytics Dashboard</h2>
+        <div>
+            <button class="btn btn-success" onclick="window.print()">📄 Export Report</button>
+        </div>
+    </div>
+
+    {# KPI Cards #}
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-white bg-primary shadow">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Total Incidents</h6>
+                            <h2 class="mb-0">{{ stats.total_incidents }}</h2>
+                        </div>
+                        <div style="font-size: 3rem;">📋</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3">
+            <div class="card text-white bg-danger shadow">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Open Incidents</h6>
+                            <h2 class="mb-0">{{ stats.open_incidents }}</h2>
+                        </div>
+                        <div style="font-size: 3rem;">🔴</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3">
+            <div class="card text-white bg-success shadow">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Closed Incidents</h6>
+                            <h2 class="mb-0">{{ stats.closed_incidents }}</h2>
+                        </div>
+                        <div style="font-size: 3rem;">✅</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3">
+            <div class="card text-white bg-info shadow">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="card-title">Avg. Resolution Time</h6>
+                            <h2 class="mb-0">{{ stats.avg_resolution_time|default:"N/A" }}</h2>
+                            <small>days</small>
+                        </div>
+                        <div style="font-size: 3rem;">⏱️</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Charts Row 1 #}
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">📊 Incidents by Category</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="categoryChart" height="300"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card shadow">
+                <div class="card-header bg-warning text-dark">
+                    <h5 class="mb-0">🎯 Incidents by Severity</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="severityChart" height="300"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Charts Row 2 #}
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card shadow">
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">📈 Incidents by Status</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="statusChart" height="300"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card shadow">
+                <div class="card-header bg-info text-white">
+                    <h5 class="mb-0">📅 Incidents Timeline (Last 30 Days)</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="timelineChart" height="300"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Recent Incidents Table #}
+    <div class="card shadow">
+        <div class="card-header">
+            <h5 class="mb-0">📋 Recent Incidents</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Subject</th>
+                            <th>Category</th>
+                            <th>Severity</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for incident in recent_incidents %}
+                        <tr>
+                            <td>#{{ incident.id }}</td>
+                            <td>{{ incident.subject|truncatewords:8 }}</td>
+                            <td><span class="badge bg-secondary">{{ incident.category }}</span></td>
+                            <td>
+                                {% if incident.severity %}
+                                <span class="badge bg-warning">{{ incident.severity }}</span>
+                                {% else %}
+                                <span class="badge bg-secondary">N/A</span>
+                                {% endif %}
+                            </td>
+                            <td><span class="badge bg-info">{{ incident.status }}</span></td>
+                            <td>{{ incident.date|date:"Y-m-d H:i" }}</td>
+                            <td>
+                                <a href="{% url 'incidents:details' incident.id %}" class="btn btn-sm btn-primary">View</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// Category Chart
+const categoryCtx = document.getElementById('categoryChart').getContext('2d');
+new Chart(categoryCtx, {
+    type: 'pie',
+    data: {
+        labels: {{ category_labels|safe }},
+        datasets: [{
+            data: {{ category_data|safe }},
+            backgroundColor: [
+                '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40'
+            ]
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { position: 'bottom' }
+        }
+    }
+});
+
+// Severity Chart
+const severityCtx = document.getElementById('severityChart').getContext('2d');
+new Chart(severityCtx, {
+    type: 'doughnut',
+    data: {
+        labels: {{ severity_labels|safe }},
+        datasets: [{
+            data: {{ severity_data|safe }},
+            backgroundColor: ['#28a745', '#ffc107', '#fd7e14', '#dc3545']
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { position: 'bottom' }
+        }
+    }
+});
+
+// Status Chart
+const statusCtx = document.getElementById('statusChart').getContext('2d');
+new Chart(statusCtx, {
+    type: 'bar',
+    data: {
+        labels: {{ status_labels|safe }},
+        datasets: [{
+            label: 'Number of Incidents',
+            data: {{ status_data|safe }},
+            backgroundColor: '#007bff'
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: { beginAtZero: true }
+        }
+    }
+});
+
+// Timeline Chart
+const timelineCtx = document.getElementById('timelineChart').getContext('2d');
+new Chart(timelineCtx, {
+    type: 'line',
+    data: {
+        labels: {{ timeline_labels|safe }},
+        datasets: [{
+            label: 'Incidents Created',
+            data: {{ timeline_data|safe }},
+            borderColor: '#17a2b8',
+            backgroundColor: 'rgba(23, 162, 184, 0.1)',
+            tension: 0.4
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: { beginAtZero: true }
+        }
+    }
+});
+</script>
+{% endblock %}

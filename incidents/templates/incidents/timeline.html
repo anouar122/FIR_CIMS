@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Timeline - Incident #{{ incident.id }}{% endblock %}
+
+{% block extra_head %}
+<link href="https://unpkg.com/vis-timeline@7.7.3/styles/vis-timeline-graph2d.min.css" rel="stylesheet" type="text/css" />
+<script src="https://unpkg.com/vis-timeline@7.7.3/standalone/umd/vis-timeline-graph2d.min.js"></script>
+<style>
+    .vis-item.detection { background-color: #007bff; border-color: #0056b3; color: white; }
+    .vis-item.investigation { background-color: #ffc107; border-color: #e0a800; }
+    .vis-item.containment { background-color: #fd7e14; border-color: #dc6502; color: white; }
+    .vis-item.eradication { background-color: #dc3545; border-color: #bd2130; color: white; }
+    .vis-item.recovery { background-color: #28a745; border-color: #1e7e34; color: white; }
+    .vis-item.evidence_added { background-color: #6f42c1; border-color: #59359a; color: white; }
+    .vis-item.note { background-color: #6c757d; border-color: #545b62; color: white; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    
+    {# Breadcrumb #}
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="/incidents/">Incidents</a></li>
+            <li class="breadcrumb-item"><a href="{% url 'incidents:details' incident.id %}">Incident #{{ incident.id }}</a></li>
+            <li class="breadcrumb-item active">Timeline</li>
+        </ol>
+    </nav>
+
+    {# Incident Header #}
+    <div class="card mb-4 border-primary">
+        <div class="card-header bg-primary text-white">
+            <h4 class="mb-0">⏱️ Timeline - Incident #{{ incident.id }}: {{ incident.subject }}</h4>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <p><strong>Category:</strong> {{ incident.category }}</p>
+                    <p><strong>Status:</strong> {{ incident.status }}</p>
+                </div>
+                <div class="col-md-6">
+                    <p><strong>Opened:</strong> {{ incident.date|date:"Y-m-d H:i" }}</p>
+                    <p><strong>Total Events:</strong> {{ timeline_events.count }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# Filters #}
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5>🔍 Filters</h5>
+            <div class="btn-group" role="group">
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="filterTimeline('all')">
+                    All Events ({{ timeline_events.count }})
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="filterTimeline('detection')">
+                    🔵 Detection
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-warning" onclick="filterTimeline('investigation')">
+                    🟡 Investigation
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="filterTimeline('containment')">
+                    🟠 Containment
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-success" onclick="filterTimeline('recovery')">
+                    🟢 Recovery
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="filterTimeline('evidence_added')">
+                    🟣 Evidence
+                </button>
+            </div>
+            
+            <div class="mt-3">
+                <button class="btn btn-success btn-sm" onclick="exportTimelinePDF()">
+                    📄 Export PDF
+                </button>
+                <button class="btn btn-info btn-sm" onclick="exportTimelineCSV()">
+                    📊 Export CSV
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {# Timeline Visualization #}
+    <div class="card shadow">
+        <div class="card-header bg-success text-white">
+            <h5 class="mb-0">📅 Interactive Timeline</h5>
+        </div>
+        <div class="card-body">
+            <div id="visualization" style="height: 400px; border: 1px solid #ddd;"></div>
+        </div>
+    </div>
+
+    {# Event List #}
+    <div class="card mt-4">
+        <div class="card-header">
+            <h5 class="mb-0">📋 Event List</h5>
+        </div>
+        <div class="card-body">
+            {% if timeline_events %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Type</th>
+                                <th>Title</th>
+                                <th>Description</th>
+                                <th>Created By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for event in timeline_events %}
+                            <tr>
+                                <td>{{ event.timestamp|date:"Y-m-d H:i:s" }}</td>
+                                <td>
+                                    <span class="badge bg-secondary">{{ event.get_event_type_display }}</span>
+                                </td>
+                                <td><strong>{{ event.title }}</strong></td>
+                                <td>{{ event.description|truncatewords:15 }}</td>
+                                <td>{{ event.created_by.username|default:"System" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-muted">No timeline events yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+</div>
+
+<script>
+// Prepare data for vis-timeline
+var items = new vis.DataSet([
+    {% for event in timeline_events %}
+    {
+        id: {{ event.id }},
+        content: '{{ event.title|escapejs }}',
+        start: '{{ event.timestamp|date:"Y-m-d H:i:s" }}',
+        type: 'box',
+        className: '{{ event.event_type }}',
+        title: '{{ event.description|escapejs }}'
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+]);
+
+// Configuration
+var options = {
+    width: '100%',
+    height: '400px',
+    margin: {
+        item: 20
+    },
+    orientation: 'top',
+    zoomMin: 1000 * 60 * 60,  // 1 hour
+    zoomMax: 1000 * 60 * 60 * 24 * 31 * 12  // 1 year
+};
+
+// Create timeline
+var container = document.getElementById('visualization');
+var timeline = new vis.Timeline(container, items, options);
+
+// Filter function
+function filterTimeline(type) {
+    if (type === 'all') {
+        items.forEach(function(item) {
+            items.update({id: item.id, className: item.className.split(' ')[0]});
+        });
+    } else {
+        items.forEach(function(item) {
+            var originalClass = item.className.split(' ')[0];
+            if (originalClass === type) {
+                items.update({id: item.id, className: originalClass});
+            } else {
+                items.update({id: item.id, className: originalClass + ' hidden'});
+            }
+        });
+    }
+}
+
+// Export to CSV
+function exportTimelineCSV() {
+    var csv = 'Timestamp,Type,Title,Description,Created By\n';
+    {% for event in timeline_events %}
+    csv += '"{{ event.timestamp|date:"Y-m-d H:i:s" }}","{{ event.get_event_type_display }}","{{ event.title|escapejs }}","{{ event.description|escapejs }}","{{ event.created_by.username|default:"System" }}"\n';
+    {% endfor %}
+    
+    var blob = new Blob([csv], { type: 'text/csv' });
+    var url = window.URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'timeline_incident_{{ incident.id }}.csv';
+    a.click();
+}
+
+// Export to PDF (basic version)
+function exportTimelinePDF() {
+    window.print();
+}
+</script>
+{% endblock %}

@@ -9,7 +9,9 @@ RUN apk add --update git \
     libffi-dev \
     openldap-dev \
     musl-dev \
-    gcc && \
+    gcc \
+    freetype-dev \
+    libjpeg-turbo-dev && \
     pip install virtualenv && \
     virtualenv venv && \
     source venv/bin/activate && \

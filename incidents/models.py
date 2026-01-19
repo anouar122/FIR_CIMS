@@ -276,7 +276,280 @@ class IncidentStatus(models.Model):
 def get_initial_status():
     return IncidentStatus.objects.get(flag="initial")
 
+# ============================================================================
+# MASTER THESIS ENHANCEMENT - Enhanced Evidence Management
+# Student: Anouar
+# Supervisor: Donatas Vitkus
+# Date: January 2026
+# ============================================================================
 
+class EnhancedEvidence(models.Model):
+    """
+    Enhanced evidence management with automatic SHA-256 hash calculation,
+    chain of custody tracking, and integrity verification.
+    """
+    
+    # Link to incident
+    incident = models.ForeignKey(
+        'Incident',
+        on_delete=models.CASCADE,
+        related_name='enhanced_evidence',
+        help_text="Incident this evidence belongs to"
+    )
+    
+    # File information
+    file = models.FileField(
+        upload_to='evidence/%Y/%m/%d/',
+        help_text="Evidence file"
+    )
+    filename = models.CharField(
+        max_length=255,
+        help_text="Original filename"
+    )
+    
+    # Hash and integrity
+    file_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        null=True,
+        help_text="SHA-256 hash for integrity verification"
+    )
+    file_size = models.BigIntegerField(
+        null=True,
+        blank=True,
+        help_text="File size in bytes"
+    )
+    file_type = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="MIME type"
+    )
+    
+    # Evidence categorization
+    CATEGORY_CHOICES = [
+        ('network', 'Network Evidence (pcap, logs)'),
+        ('disk', 'Disk Evidence (files, images)'),
+        ('memory', 'Memory Dump'),
+        ('log', 'Log File'),
+        ('email', 'Email Evidence'),
+        ('screenshot', 'Screenshot'),
+        ('other', 'Other'),
+    ]
+    category = models.CharField(
+        max_length=20,
+        choices=CATEGORY_CHOICES,
+        default='other',
+        help_text="Type of evidence"
+    )
+    
+    description = models.TextField(
+        blank=True,
+        help_text="Evidence description"
+    )
+    
+    # Chain of custody
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='uploaded_evidence',
+        help_text="User who uploaded"
+    )
+    uploaded_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text="Upload timestamp"
+    )
+    
+    # Integrity verification
+    verified = models.BooleanField(
+        default=False,
+        help_text="Integrity verified?"
+    )
+    verified_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+    verified_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='verified_evidence'
+    )
+    
+    class Meta:
+        ordering = ['-uploaded_at']
+        verbose_name = 'Enhanced Evidence'
+        verbose_name_plural = 'Enhanced Evidence'
+    
+    def __str__(self):
+        return f"{self.filename} ({self.get_category_display()})"
+    
+    def calculate_hash(self):
+        import hashlib
+
+        if not self.file:
+            return None
+
+        hash_sha256 = hashlib.sha256()
+
+        self.file.seek(0)
+        for chunk in self.file.chunks():
+            hash_sha256.update(chunk)
+        self.file.seek(0)
+
+        return hash_sha256.hexdigest()
+
+    
+    def verify_integrity(self, user=None):
+        """Verify file integrity by recalculating hash"""
+        if not self.file_hash:
+            return False
+        
+        current_hash = self.calculate_hash()
+        
+        if current_hash == self.file_hash:
+            self.verified = True
+            self.verified_at = datetime.datetime.now()
+            if user:
+                self.verified_by = user
+            self.save()
+            
+            # Log verification success
+            if user:
+                Log.log(
+                    f"Evidence {self.filename} integrity verified",
+                    user,
+                    incident=self.incident
+                )
+            
+            return True
+        else:
+            # Log integrity failure
+            if user:
+                Log.log(
+                    f"Evidence {self.filename} INTEGRITY CHECK FAILED!",
+                    user,
+                    incident=self.incident
+                )
+            return False
+    
+    def save(self, *args, **kwargs):
+        """Auto-calculate hash on save"""
+        # Set filename if not set
+        if self.file and not self.filename:
+            import os
+            self.filename = os.path.basename(self.file.name)
+        
+        # Calculate hash if file exists and hash not set
+        if self.file and not self.file_hash:
+            self.file_hash = self.calculate_hash()
+        
+        # Set file size and type
+        if self.file:
+            self.file_size = self.file.size
+            import mimetypes
+            mime_type = mimetypes.guess_type(self.file.name)[0]
+            self.file_type = mime_type or 'application/octet-stream'
+        
+        # Set uploaded_by if not set (from current user)
+        if not self.uploaded_by and not self.pk:
+            try:
+                current_user = get_current_user()
+                if current_user and current_user.is_authenticated:
+                    self.uploaded_by = current_user
+            except:
+                pass
+        
+        super().save(*args, **kwargs)
+
+
+class TimelineEvent(models.Model):
+    """
+    Timeline events for incidents with structured event types.
+    """
+    
+    incident = models.ForeignKey(
+        'Incident',
+        on_delete=models.CASCADE,
+        related_name='timeline_events'
+    )
+    
+    EVENT_TYPE_CHOICES = [
+        ('detection', 'Detection'),
+        ('investigation', 'Investigation'),
+        ('containment', 'Containment'),
+        ('eradication', 'Eradication'),
+        ('recovery', 'Recovery'),
+        ('note', 'Note'),
+        ('evidence_added', 'Evidence Added'),
+        ('status_change', 'Status Change'),
+    ]
+    
+    event_type = models.CharField(
+        max_length=20,
+        choices=EVENT_TYPE_CHOICES,
+        default='note'
+    )
+    
+    title = models.CharField(
+        max_length=200,
+        help_text="Event title"
+    )
+    
+    description = models.TextField(
+        help_text="Event description"
+    )
+    
+    timestamp = models.DateTimeField(
+        default=datetimenow,
+        help_text="When event occurred"
+    )
+    
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='created_timeline_events'
+    )
+    
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+    
+    class Meta:
+        ordering = ['timestamp']
+        verbose_name = 'Timeline Event'
+        verbose_name_plural = 'Timeline Events'
+    
+    def __str__(self):
+        return f"{self.timestamp.strftime('%Y-%m-%d %H:%M')} - {self.title}"
+
+
+# ============================================================================
+# Auto-generate timeline events (Signals)
+# ============================================================================
+
+@receiver(post_save, sender=EnhancedEvidence)
+def create_timeline_event_on_evidence(sender, instance, created, **kwargs):
+    """Automatically create timeline event when evidence is uploaded"""
+    if created:
+        TimelineEvent.objects.create(
+            incident=instance.incident,
+            event_type='evidence_added',
+            title=f'Evidence Added: {instance.filename}',
+            description=f'Evidence uploaded: {instance.filename} ({instance.get_category_display()})',
+            timestamp=instance.uploaded_at,
+            created_by=instance.uploaded_by
+        )
+
+
+
+# ============================================================================
+# END OF MASTER THESIS ENHANCEMENTS
+# ============================================================================
 @tree_authorization(
     fields=[
         "concerned_business_lines",
@@ -333,6 +606,27 @@ class Incident(FIRModel, models.Model):
     )
     opened_by = models.ForeignKey(User, on_delete=models.CASCADE)
     confidentiality = models.IntegerField(choices=CONFIDENTIALITY_LEVEL, default="1")
+    
+    # ============================================================================
+    # MASTER THESIS ENHANCEMENT - MITRE ATT&CK Mapping
+    # Student: Anouar
+    # Supervisor: Donatas Vitkus
+    # Date: January 2026
+    # ============================================================================
+    mitre_tactics = models.CharField(
+        max_length=500,
+        blank=True,
+        null=True,
+        help_text="MITRE ATT&CK Tactics (comma-separated)",
+        verbose_name="MITRE Tactics"
+    )
+    mitre_techniques = models.TextField(
+        blank=True,
+        null=True,
+        help_text="MITRE ATT&CK Techniques (comma-separated IDs like T1566, T1059)",
+        verbose_name="MITRE Techniques"
+    )
+    # ============================================================================
 
     def __str__(self):
         return self.subject
@@ -595,3 +889,52 @@ def log_delete_comment(sender, instance, *args, **kwargs):
         comment=instance,
         inst_type=type(instance),
     )
+
+
+# ============================================================================
+# MASTER THESIS - Auto-generate Timeline Events
+# ============================================================================
+
+@receiver(post_save, sender=Incident)
+def create_timeline_event_on_incident_creation(sender, instance, created, **kwargs):
+    """Automatically create timeline event when incident is created"""
+    if created:
+        TimelineEvent.objects.create(
+            incident=instance,
+            event_type='detection',
+            title='Incident Detected',
+            description=f'Incident created: {instance.subject}',
+            timestamp=instance.date,
+            created_by=instance.opened_by
+        )
+
+
+@receiver(post_save, sender=Comments)
+def create_timeline_event_on_new_comment(sender, instance, created, **kwargs):
+    """Automatically create timeline event when comment is added"""
+    if created:
+        # Determine event type based on comment action
+        event_type = 'note'
+        
+        try:
+            action_name = instance.action.name.lower()
+            
+            if 'contain' in action_name:
+                event_type = 'containment'
+            elif 'investigat' in action_name:
+                event_type = 'investigation'
+            elif 'eradicat' in action_name:
+                event_type = 'eradication'
+            elif 'recover' in action_name:
+                event_type = 'recovery'
+        except:
+            pass
+        
+        TimelineEvent.objects.create(
+            incident=instance.incident,
+            event_type=event_type,
+            title=f'{instance.action.name}',
+            description=instance.comment[:200],  # Limit to 200 chars
+            timestamp=instance.date,
+            created_by=instance.opened_by
+        )

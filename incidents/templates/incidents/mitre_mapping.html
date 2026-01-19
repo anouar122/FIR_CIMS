@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}MITRE ATT&CK Mapping - Incident #{{ incident.id }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    
+    {# Header #}
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>🎯 MITRE ATT&CK Mapping</h2>
+            <p class="text-muted">Incident #{{ incident.id }}: {{ incident.subject }}</p>
+        </div>
+        <a href="{% url 'incidents:details' incident.id %}" class="btn btn-secondary">
+            ← Back to Incident
+        </a>
+    </div>
+
+    {# Info Alert #}
+    <div class="alert alert-info mb-4">
+        <h5 class="alert-heading">ℹ️ About MITRE ATT&CK</h5>
+        <p class="mb-0">
+            MITRE ATT&CK is a globally-accessible knowledge base of adversary tactics and techniques 
+            based on real-world observations. Use this form to map the observed behaviors in this incident 
+            to the MITRE framework for better threat intelligence and correlation.
+        </p>
+    </div>
+
+    {# Current Mapping (if exists) #}
+    {% if incident.mitre_tactics or incident.mitre_techniques %}
+    <div class="card mb-4 border-success">
+        <div class="card-header bg-success text-white">
+            <h5 class="mb-0">✅ Current MITRE Mapping</h5>
+        </div>
+        <div class="card-body">
+            {% if incident.mitre_tactics %}
+            <div class="mb-3">
+                <strong>Tactics:</strong>
+                <div class="mt-2">
+                    {% for tactic in incident.mitre_tactics.split|slice:":10" %}
+                    <span class="badge bg-primary me-1 mb-1">{{ tactic }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            
+            {% if incident.mitre_techniques %}
+            <div>
+                <strong>Techniques:</strong>
+                <div class="mt-2">
+                    {% for technique in incident.mitre_techniques.split|slice:":10" %}
+                    <span class="badge bg-warning text-dark me-1 mb-1">{{ technique }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {# Mapping Form #}
+    <form method="POST">
+        {% csrf_token %}
+        
+        <div class="card shadow mb-4">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">📊 Select MITRE ATT&CK Tactics</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-3">
+                    Select all tactics (high-level adversary goals) observed in this incident:
+                </p>
+                <div class="row">
+                    {% for choice in form.mitre_tactics %}
+                    <div class="col-md-6 col-lg-4">
+                        <div class="form-check mb-2">
+                            {{ choice.tag }}
+                            <label class="form-check-label" for="{{ choice.id_for_label }}">
+                                {{ choice.choice_label }}
+                            </label>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow mb-4">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0">🎯 Select MITRE ATT&CK Techniques</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-3">
+                    Select all techniques (specific methods) observed in this incident:
+                </p>
+                <div class="row">
+                    {% for choice in form.mitre_techniques %}
+                    <div class="col-md-6 col-lg-4">
+                        <div class="form-check mb-2">
+                            {{ choice.tag }}
+                            <label class="form-check-label" for="{{ choice.id_for_label }}">
+                                {{ choice.choice_label }}
+                            </label>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                
+                <hr class="my-4">
+                
+                <div class="mb-3">
+                    <label class="form-label">{{ form.custom_techniques.label }}</label>
+                    {{ form.custom_techniques }}
+                    <div class="form-text">{{ form.custom_techniques.help_text }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-center mb-5">
+            <button type="submit" class="btn btn-success btn-lg">
+                💾 Save MITRE Mapping
+            </button>
+            <a href="{% url 'incidents:details' incident.id %}" class="btn btn-secondary btn-lg">
+                Cancel
+            </a>
+        </div>
+    </form>
+
+    {# Reference Links #}
+    <div class="card bg-light mb-4">
+        <div class="card-body">
+            <h6 class="card-title">📚 MITRE ATT&CK Resources:</h6>
+            <ul class="mb-0">
+                <li><a href="https://attack.mitre.org/" target="_blank">MITRE ATT&CK Framework</a></li>
+                <li><a href="https://attack.mitre.org/tactics/enterprise/" target="_blank">Enterprise Tactics</a></li>
+                <li><a href="https://attack.mitre.org/techniques/enterprise/" target="_blank">Enterprise Techniques</a></li>
+            </ul>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

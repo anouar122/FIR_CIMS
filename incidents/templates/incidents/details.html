@@ -1,0 +1,350 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Incident #{{ incident.id }} - {{ incident.subject }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    
+    {# Breadcrumb #}
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="/incidents/">Incidents</a></li>
+            <li class="breadcrumb-item active">Incident #{{ incident.id }}</li>
+        </ol>
+    </nav>
+
+    {# Messages #}
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+   {# Incident Header #}
+    <div class="card mb-4 shadow">
+        <div class="card-header bg-primary text-white">
+            <div class="row align-items-center">
+                <div class="col">
+                    <h3 class="mb-0">📋 Incident #{{ incident.id }}</h3>
+                    <h5 class="mb-0">{{ incident.subject }}</h5>
+                </div>
+                <div class="col-auto">
+                    <span class="badge bg-light text-dark fs-6">{{ incident.status }}</span>
+                </div>
+                <div class="col-auto">
+                    <a href="{% url 'incidents:export-incident-pdf' incident.id %}" class="btn btn-success">
+                        📄 Export PDF Report
+                    </a>
+                    <a href="{% url 'incidents:mitre-mapping' incident.id %}" class="btn btn-warning">
+                    🎯 MITRE ATT&CK
+                     </a>
+                </div>
+            </div>
+        </div>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <p><strong>Category:</strong> {{ incident.category }}</p>
+                    <p><strong>Severity:</strong> {{ incident.severity|default:"Not set" }}</p>
+                    <p><strong>Detection:</strong> {{ incident.detection }}</p>
+                </div>
+                <div class="col-md-6">
+                    <p><strong>Opened by:</strong> {{ incident.opened_by.username }}</p>
+                    <p><strong>Date:</strong> {{ incident.date|date:"Y-m-d H:i" }}</p>
+                    <p><strong>Status:</strong> {{ incident.status }}</p>
+                </div>
+            </div>
+             {# 👇👇👇 AJOUTE CE BLOC MITRE ICI 👇👇👇 #}
+    
+    {# MITRE ATT&CK Mapping - Master Thesis Enhancement #}
+    {% if incident.mitre_tactics or incident.mitre_techniques %}
+    <hr>
+    <div class="row">
+        <div class="col-md-6">
+            <p><strong>🎯 MITRE Tactics:</strong></p>
+            <p>
+                {% if incident.mitre_tactics %}
+                    {% for tactic in incident.mitre_tactics.split %}
+                    <span class="badge bg-primary me-1 mb-1">{{ tactic }}</span>
+                    {% endfor %}
+                {% else %}
+                    <span class="text-muted">Not mapped</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="col-md-6">
+            <p><strong>🎯 MITRE Techniques:</strong></p>
+            <p>
+                {% if incident.mitre_techniques %}
+                    {% for technique in incident.mitre_techniques.split %}
+                    <span class="badge bg-warning text-dark me-1 mb-1">{{ technique }}</span>
+                    {% endfor %}
+                {% else %}
+                    <span class="text-muted">Not mapped</span>
+                {% endif %}
+            </p>
+        </div>
+    </div>
+             {% endif %}
+             {# 👆👆👆 FIN DU BLOC MITRE 👆👆👆 #}
+            <hr>
+            <p><strong>Description:</strong></p>
+            <p>{{ incident.description|linebreaks }}</p>
+        </div>
+    </div>
+
+    {# Tabs Navigation #}
+    <ul class="nav nav-tabs mb-3" id="incidentTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="details-tab" data-bs-toggle="tab" data-bs-target="#details" type="button">
+                📄 Details
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="evidence-tab" data-bs-toggle="tab" data-bs-target="#evidence" type="button">
+                🔒 Evidence ({{ incident.enhanced_evidence.count }})
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="comments-tab" data-bs-toggle="tab" data-bs-target="#comments" type="button">
+                💬 Comments
+            </button>
+    
+        </li>
+        <li class="nav-item" role="presentation">
+        <a href="{% url 'incidents:timeline' incident.id %}" class="nav-link">
+        ⏱️ Timeline ({{ incident.timeline_events.count }})
+        </a>
+        </li>
+    </ul>
+
+    {# Tab Contents #}
+    <div class="tab-content" id="incidentTabsContent">
+        
+        {# Details Tab #}
+        <div class="tab-pane fade show active" id="details" role="tabpanel">
+            <div class="card">
+                <div class="card-body">
+                    <h5>Additional Information</h5>
+                    <p>This section can contain additional incident details, attributes, etc.</p>
+                </div>
+            </div>
+        </div>
+
+        {# Evidence Tab - MASTER THESIS ENHANCEMENT #}
+        <div class="tab-pane fade" id="evidence" role="tabpanel">
+            <div class="card shadow">
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">
+                        🔒 Enhanced Evidence Management
+                        <span class="badge bg-light text-dark">{{ incident.enhanced_evidence.count }} file(s)</span>
+                    </h5>
+                </div>
+                
+                <div class="card-body">
+                    
+                    {# Upload Form #}
+                    <div class="mb-4">
+                        <button class="btn btn-success btn-lg" type="button" data-bs-toggle="collapse" data-bs-target="#uploadEvidenceForm">
+                            ➕ Upload New Evidence
+                        </button>
+                        
+                        <div class="collapse mt-3" id="uploadEvidenceForm">
+                            <div class="card border-success">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0">📤 Upload Evidence File</h6>
+                                </div>
+                                <div class="card-body">
+                                    <form method="post" enctype="multipart/form-data" action="{% url 'incidents:upload-evidence' incident.id %}">
+                                        {% csrf_token %}
+                                        
+                                        <div class="mb-3">
+                                            <label for="id_file" class="form-label fw-bold">Evidence File *</label>
+                                            <input type="file" name="file" class="form-control form-control-lg" id="id_file" required>
+                                            <div class="form-text">Maximum size: 100MB | All file types supported</div>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="id_category" class="form-label fw-bold">Evidence Category *</label>
+                                            <select name="category" class="form-select form-select-lg" id="id_category" required>
+                                                <option value="">-- Select Category --</option>
+                                                <option value="network">📡 Network Evidence (pcap, logs)</option>
+                                                <option value="disk">💾 Disk Evidence (images, files)</option>
+                                                <option value="memory">🧠 Memory Dump</option>
+                                                <option value="log">📄 Log File</option>
+                                                <option value="email">📧 Email Evidence</option>
+                                                <option value="screenshot">📸 Screenshot</option>
+                                                <option value="other" selected>📦 Other</option>
+                                            </select>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="id_description" class="form-label fw-bold">Description</label>
+                                            <textarea name="description" class="form-control" id="id_description" rows="3" 
+                                                      placeholder="Describe the evidence..."></textarea>
+                                        </div>
+                                        
+                                        <div class="alert alert-info">
+                                            <strong>ℹ️ Automatic Features:</strong>
+                                            <ul class="mb-0">
+                                                <li>SHA-256 hash calculated automatically</li>
+                                                <li>File metadata extracted</li>
+                                                <li>Chain of custody tracked</li>
+                                            </ul>
+                                        </div>
+                                        
+                                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                                            <button type="button" class="btn btn-secondary" data-bs-toggle="collapse" data-bs-target="#uploadEvidenceForm">
+                                                Cancel
+                                            </button>
+                                            <button type="submit" class="btn btn-success btn-lg">
+                                                ⬆️ Upload Evidence
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <hr>
+                    
+                    {# Evidence List #}
+                    <h5 class="mb-3">📂 Evidence Files</h5>
+                    
+                    {% if incident.enhanced_evidence.all %}
+                        {% for evidence in incident.enhanced_evidence.all %}
+                        <div class="card mb-3 shadow-sm border-start border-5 {% if evidence.verified %}border-success{% else %}border-warning{% endif %}">
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-lg-8">
+                                        <div class="d-flex align-items-start mb-2">
+                                            <h5 class="mb-0 me-2">📄 {{ evidence.filename }}</h5>
+                                            {% if evidence.verified %}
+                                                <span class="badge bg-success">✅ Verified</span>
+                                            {% else %}
+                                                <span class="badge bg-warning text-dark">⚠️ Not Verified</span>
+                                            {% endif %}
+                                        </div>
+                                        
+                                        <div class="mb-2">
+                                            <span class="badge bg-info">{{ evidence.get_category_display }}</span>
+                                        </div>
+                                        
+                                        {% if evidence.description %}
+                                        <p class="text-muted mb-3">
+                                            <strong>Description:</strong> {{ evidence.description }}
+                                        </p>
+                                        {% endif %}
+                                        
+                                        {# Hash Display #}
+                                        <div class="alert alert-dark mb-3">
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <div class="flex-grow-1">
+                                                    <strong>🔒 SHA-256 Hash:</strong><br>
+                                                    <code style="font-size: 10px; word-break: break-all;">{{ evidence.file_hash }}</code>
+                                                </div>
+                                                <button class="btn btn-sm btn-outline-light ms-2" 
+                                                        onclick="navigator.clipboard.writeText('{{ evidence.file_hash }}'); alert('Hash copied!');">
+                                                    📋 Copy
+                                                </button>
+                                            </div>
+                                        </div>
+                                        
+                                        {# Metadata #}
+                                        <div class="row g-2 small text-muted">
+                                            <div class="col-md-6">
+                                                <div class="border rounded p-2 bg-light">
+                                                    <strong>Size:</strong> {{ evidence.file_size|filesizeformat }}
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="border rounded p-2 bg-light">
+                                                    <strong>Type:</strong> {{ evidence.file_type }}
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="border rounded p-2 bg-light">
+                                                    <strong>Uploaded By:</strong> {{ evidence.uploaded_by.username }}
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="border rounded p-2 bg-light">
+                                                    <strong>Date:</strong> {{ evidence.uploaded_at|date:"Y-m-d H:i" }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        {% if evidence.verified %}
+                                        <div class="alert alert-success mt-3 mb-0">
+                                            <strong>✅ Verified</strong> by {{ evidence.verified_by.username }} 
+                                            on {{ evidence.verified_at|date:"Y-m-d H:i" }}
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                    
+                                    <div class="col-lg-4">
+                                        <div class="d-grid gap-2">
+                                            <a href="{{ evidence.file.url }}" class="btn btn-primary" download>
+                                                📥 Download
+                                            </a>
+                                            
+                                            {% if not evidence.verified %}
+                                            <a href="{% url 'incidents:verify-evidence' evidence.id %}" 
+                                               class="btn btn-warning"
+                                               onclick="return confirm('Verify integrity of {{ evidence.filename }}?');">
+                                                🔍 Verify Integrity
+                                            </a>
+                                            {% else %}
+                                            <a href="{% url 'incidents:verify-evidence' evidence.id %}" 
+                                               class="btn btn-outline-success">
+                                                🔄 Re-verify
+                                            </a>
+                                            {% endif %}
+                                            
+                                            <a href="{% url 'incidents:delete-evidence' evidence.id %}" 
+                                               class="btn btn-danger"
+                                               onclick="return confirm('Delete {{ evidence.filename }}? Cannot be undone!');">
+                                                🗑️ Delete
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="alert alert-info text-center p-4">
+                            <h5>ℹ️ No Evidence Uploaded Yet</h5>
+                            <p class="mb-0">Click "Upload New Evidence" to add files.</p>
+                        </div>
+                    {% endif %}
+                </div>
+                
+                <div class="card-footer text-muted text-center">
+                    🔒 Chain of custody is maintained for all evidence.
+                </div>
+            </div>
+        </div>
+
+        {# Comments Tab #}
+        <div class="tab-pane fade" id="comments" role="tabpanel">
+            <div class="card">
+                <div class="card-body">
+                    <h5>Comments</h5>
+                    <p>Comments feature to be implemented.</p>
+                </div>
+            </div>
+        </div>
+        
+    </div> <!-- End tab-content -->
+</div> <!-- End container-fluid -->
+
+{% endblock %}

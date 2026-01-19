@@ -19,6 +19,7 @@
     <script src="{% static "custom_js/handlebars_custom_syntax.js" %}"></script>
     {% block custom_js_top %}{% endblock %}
     {% block custom_css %}{% endblock%}
+    {% block extra_head %}{% endblock %}
 
     <link rel="shortcut icon" href="{% static "img/favicon.png" %}">
   </head>
@@ -63,6 +64,16 @@
               <li class="nav-item" id="dashboard-nav"><a class="nav-link" href="{% url "dashboard:main" %}">{% trans "Dashboard" %}</a></li>
               <li class="nav-item" id="incidents-nav"><a class="nav-link" href="{% url "incidents:index" %}">{% trans "Incidents"%}</a></li>
               <li class="nav-item" id="events-nav"><a class="nav-link" href="{% url "events:index" %}">{% trans "Events" %}</a></li>
+              
+              {# MASTER THESIS ENHANCEMENT - Analytics Dashboard Link #}
+              <li class="nav-item" id="analytics-nav"><a class="nav-link" href="{% url "incidents:analytics" %}">📊 {% trans "Analytics" %}</a></li>
+              {# MASTER THESIS - Audit Log Link #}
+                    {% if user.is_staff %}
+                    {# MASTER THESIS - User Guide / Help #}
+                  <li class="nav-item" id="help-nav"><a class="nav-link" href="{% url "incidents:user-guide" %}">📚 {% trans "Help" %}</a></li>
+                  <li class="nav-item" id="audit-nav"><a class="nav-link" href="{% url "incidents:audit-log" %}">📋 {% trans "Audit Log" %}</a></li>
+                      {% endif %}
+
               {% plugin_point "base_navbar" %}
             </ul>
             <ul class="nav navbar-nav order-last">

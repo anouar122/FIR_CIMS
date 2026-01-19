@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Audit Log{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>📋 Audit Log - Chain of Custody</h2>
+        <button class="btn btn-success" onclick="exportAuditLog()">
+            📄 Export Audit Log
+        </button>
+    </div>
+
+    {# Filters #}
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Filter by Action</label>
+                    <select name="action" class="form-select">
+                        <option value="">All Actions</option>
+                        <option value="upload">Evidence Upload</option>
+                        <option value="verify">Integrity Verification</option>
+                        <option value="delete">Evidence Delete</option>
+                        <option value="incident">Incident Created</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Filter by User</label>
+                    <select name="user" class="form-select">
+                        <option value="">All Users</option>
+                        {% for user in all_users %}
+                        <option value="{{ user.id }}">{{ user.username }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">From Date</label>
+                    <input type="date" name="from_date" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">To Date</label>
+                    <input type="date" name="to_date" class="form-control">
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">🔍 Filter</button>
+                    <a href="{% url 'incidents:audit-log' %}" class="btn btn-secondary">Clear</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# Audit Log Table #}
+    <div class="card shadow">
+        <div class="card-header bg-dark text-white">
+            <h5 class="mb-0">🔒 Audit Trail - All Actions</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-striped table-hover">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>User</th>
+                            <th>Action</th>
+                            <th>Incident</th>
+                            <th>Details</th>
+                            <th>IP Address</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in logs %}
+                        <tr>
+                            <td>{{ log.when|date:"Y-m-d H:i:s" }}</td>
+                            <td>
+                                <span class="badge bg-info">{{ log.who.username|default:"System" }}</span>
+                            </td>
+                            <td>
+                                {% if "Evidence" in log.what %}
+                                    <span class="badge bg-purple">{{ log.what }}</span>
+                                {% elif "Incident" in log.what %}
+                                    <span class="badge bg-primary">{{ log.what }}</span>
+                                {% elif "verified" in log.what %}
+                                    <span class="badge bg-success">{{ log.what }}</span>
+                                {% elif "deleted" in log.what %}
+                                    <span class="badge bg-danger">{{ log.what }}</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">{{ log.what }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if log.incident %}
+                                <a href="{% url 'incidents:details' log.incident.id %}">#{{ log.incident.id }}</a>
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                            <td>
+                                <small class="text-muted">{{ log.what|truncatewords:10 }}</small>
+                            </td>
+                            <td><code>127.0.0.1</code></td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted">No audit logs found</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            {# Pagination #}
+            <nav>
+                <ul class="pagination justify-content-center">
+                    <li class="page-item"><a class="page-link" href="#">Previous</a></li>
+                    <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                    <li class="page-item"><a class="page-link" href="#">2</a></li>
+                    <li class="page-item"><a class="page-link" href="#">3</a></li>
+                    <li class="page-item"><a class="page-link" href="#">Next</a></li>
+                </ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+<script>
+function exportAuditLog() {
+    window.print();
+}
+</script>
+{% endblock %}

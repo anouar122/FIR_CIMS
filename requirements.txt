@@ -13,3 +13,5 @@ django-querysetsequence
 django-colorfield
 django-axes[ipware]
 django-crum
+reportlab
+
