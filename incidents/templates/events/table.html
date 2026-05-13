@@ -1,65 +1,97 @@
 {% load i18n %}
 {% load fir_plugins %}
+<style>
+  .pro-grid { width: 100%; border-collapse: collapse; }
+  .pro-grid thead tr { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+  .pro-grid th { padding: 1rem 1.25rem; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.05em; text-align: left; }
+  .pro-grid th a { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 0.4rem; }
+  .pro-grid th a:hover { color: #3b82f6; }
+  
+  .pro-grid td { padding: 1rem 1.25rem; font-size: 0.85rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; color: #1e293b; }
+  .pro-grid tbody tr:hover { background: #fcfcfc; }
+  .pro-grid tr:last-child td { border-bottom: none; }
+
+  .sub-link { color: #2563eb; font-weight: 700; text-decoration: none; }
+  .sub-link:hover { text-decoration: underline; color: #1d4ed8; }
+
+  .badge-grid { padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; border: 1px solid transparent; display: inline-block; }
+  
+  /* Severity Classes Mapping */
+  .dynamic-severity-critical, .dynamic-severity-high { background: rgba(239,68,68,0.1); color: #dc2626; border-color: rgba(239,68,68,0.2); }
+  .dynamic-severity-medium { background: rgba(245,158,11,0.1); color: #b45309; border-color: rgba(245,158,11,0.2); }
+  .dynamic-severity-low, .dynamic-severity-none { background: rgba(16,185,129,0.1); color: #059669; border-color: rgba(16,185,129,0.2); }
+
+  .status-tag { font-size: 0.7rem; font-weight: 700; color: #64748b; background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 4px; }
+  
+  .star-btn { color: #cbd5e1; font-size: 1rem; transition: color 0.2s; }
+  .star-btn.is-starred { color: #f59e0b; }
+  
+  .edit-icon { color: #94a3b8; transition: color 0.2s; }
+  .edit-icon:hover { color: #3b82f6; }
+</style>
+
 <script id="incident-list-template" type="text/x-handlebars-template">
-  <table class="table table-hover">
+  <table class="pro-grid">
     <thead>
       <tr>
         {% if incident_show_id %}
-          <th><a href="#" data-sort="id">ID</a></th>
+          <th><a href="#" data-sort="id">ID <svg style="width:10px;height:10px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></a></th>
         {% endif %}
-        <th><a href="#" data-sort="date">{% trans "Date" %}</a></th>
+        <th><a href="#" data-sort="date">Timestamp</a></th>
         <th></th>
-        <th><a href="#" data-sort="category">{% trans "Category" %}</a></th>
-        <th><a href="#" data-sort="subject">{% trans "Subject" %}</a></th>
-        <th>{% trans "Business Lines" %}</th>
-        <th><a href="#" data-sort="severity">{% trans "Severity" %}</a></th>
-        <th><a href="#" data-sort="status">{% trans "Status" %}</a></th>
+        <th><a href="#" data-sort="category">Category</a></th>
+        <th><a href="#" data-sort="subject">Incident Subject</a></th>
+        <th><a href="#" data-sort="severity">Severity</a></th>
+        <th><a href="#" data-sort="status">Status</a></th>
         {% if incident_view %}
-          <th><a href="#" data-sort="detection">{% trans "Detection" %}</a></th>
-          <th><a href="#" data-sort="actor">{% trans "Leader" %}</a></th>
+          <th><a href="#" data-sort="detection">Source</a></th>
+          <th><a href="#" data-sort="primary_handler">Owner</a></th>
         {% endif %}
-        <th><a href="#" data-sort="last_comment_date">{% trans "Last Action" %}</a></th>
-        <th><a href="#" data-sort="confidentiality">{% trans "Lvl" %}</a></th>
-        <th><a href="#" data-sort="opened_by">{% trans "Ih" %}</a></th>
-        {% plugin_point "additional_fields_table_title" %}
-        <th>{% trans "Edit" %}</th>
+        <th>Last Activity</th>
+        <th></th>
       </tr>
     </thead>
     <tbody>
       ${#each results}
-        <tr{% if is_dashboard != True %} class="dynamic-status${status_flag}"{% endif %}>
+        <tr>
           {% if incident_show_id %}
-            <td>{{ incident_id_prefix }}${id}</td>
+            <td style="font-family:monospace; font-weight:700; font-size:0.8rem; color:#64748b;">{{ incident_id_prefix }}${id}</td>
           {% endif %}
-          <td>${date}</td>
+          <td style="white-space:nowrap; font-size:0.75rem; color:#64748b;">${date}</td>
           <td>
-            <a href="#" data-id="${id}">
-	      ${#if can_edit}
-                <i class="bi bi-star${#if is_starred}-fill${/if} star"></i>
-	      ${/if}
-            </a>
-          </td>
-          <td>${category}</td>
-          <td class="text-break"><a href="/${#if is_incident}incidents${else}events${/if}/${id}">${subject}</a></td>
-          <td>${business_lines_joined}</td>
-          <td class="incident-severity">
-            <span class="badge dynamic-severity-${severityClass}">${severity}</span>
-          </td>
-          <td>${status}</td>
-          {% if incident_view %}
-            <td>${detection}</td>
-            <td>${actor}</td>
-          {% endif %}
-          <td>${last_comment_action} <small>${last_comment_date}</small></td>
-          <td>${confidentiality}</td>
-          <td>${opened_by}</td>
-          {% plugin_point "additional_fields_table_content" %}
-          <td>
-	    ${#if can_edit}
-              <a class="edit-button" href="/${#if is_incident}incidents${else}events${/if}/${id}/edit">
-                <span class="bi bi-pencil"></span>
+            ${#if can_edit}
+              <a href="#" data-id="${id}" class="star-btn ${#if is_starred}is-starred${/if}">
+                ${#if is_starred}★${else}☆${/if}
               </a>
-	    ${/if}
+            ${/if}
+          </td>
+          <td><span style="font-size:0.75rem; font-weight:600; color:#475569;">${category}</span></td>
+          <td style="max-width:300px;"><a href="/${#if is_incident}incidents${else}events${/if}/${id}" class="sub-link">${subject}</a></td>
+          <td>
+            <span class="badge-grid dynamic-severity-${severityClass}">${severity}</span>
+          </td>
+          <td><span class="status-tag">${status}</span></td>
+          {% if incident_view %}
+            <td style="font-size:0.75rem; color:#64748b;">${detection}</td>
+            <td>
+              <div style="display:flex; align-items:center; gap:0.5rem;">
+                <div style="width:24px; height:24px; border-radius:50%; background:#e2e8f0; display:flex; align-items:center; justify-content:center; font-size:0.6rem; font-weight:800; color:#475569; border:1px solid #cbd5e1;">
+                  OP
+                </div>
+                <span style="font-weight:700; font-size:0.75rem; color:#1e293b;">${primary_handler}</span>
+              </div>
+            </td>
+{% endif %}
+          <td style="font-size:0.75rem;">
+             <div style="font-weight:600; color:#1e293b;">${last_comment_action}</div>
+             <div style="color:#94a3b8; font-size:0.65rem;">${last_comment_date}</div>
+          </td>
+          <td style="text-align:right;">
+            ${#if can_edit}
+              <a class="edit-icon" href="/${#if is_incident}incidents${else}events${/if}/${id}/edit">
+                <svg style="width:16px;height:16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+              </a>
+            ${/if}
           </td>
         </tr>
       ${/each}

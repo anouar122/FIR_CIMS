@@ -15,6 +15,8 @@ class ArtifactBlacklistItem(models.Model):
 class Artifact(ManyLinkableModel):
     type = models.CharField(max_length=20)
     value = models.TextField()
+    threat_score = models.IntegerField(default=0)
+    intel_context = models.JSONField(null=True, blank=True)
 
     def __str__(self):
         display = self.value

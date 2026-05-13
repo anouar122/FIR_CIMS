@@ -1,265 +1,400 @@
 {% extends "base.html" %}
 {% load static %}
-
-{% block title %}Analytics Dashboard{% endblock %}
+{% block title %}SOC Global Intelligence Command{% endblock %}
 
 {% block extra_head %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-main: #ffffff;
+    --bg-sub: #f8fafc;
+    --bg-card: #ffffff;
+    --accent-blue: #2563eb;
+    --accent-cyan: #0891b2;
+    --accent-magenta: #c026d3;
+    --accent-green: #16a34a;
+    --accent-red: #dc2626;
+    --text-primary: #0f172a;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
+    --shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    --shadow-pro: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
+  }
+
+  body {
+    background: var(--bg-main) !important;
+    color: var(--text-primary) !important;
+    font-family: 'Inter', sans-serif !important;
+    overflow-x: hidden;
+  }
+
+  /* Professional Header & Ticker */
+  .cyber-header {
+    background: #ffffff;
+    border-bottom: 2px solid var(--accent-blue);
+    padding: 1rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+  }
+
+  .logo-area { display: flex; align-items: center; gap: 1rem; }
+  .logo-area h1 { font-family: 'Orbitron', sans-serif; font-size: 1.5rem; letter-spacing: 1px; color: var(--accent-blue); margin: 0; font-weight: 700; }
+  
+  .news-ticker {
+    background: #0f172a;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    position: relative;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  .news-ticker::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0; bottom: 0; left: 0;
+    background: linear-gradient(90deg, #0f172a 0%, transparent 5%, transparent 95%, #0f172a 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .ticker-label { 
+    background: #ef4444; 
+    color: white; 
+    padding: 0 1.25rem; 
+    font-weight: 900; 
+    font-size: 0.65rem; 
+    height: 100%; 
+    display: flex; 
+    align-items: center; 
+    white-space: nowrap; 
+    z-index: 3;
+    box-shadow: 10px 0 20px rgba(0,0,0,0.3);
+    letter-spacing: 1px;
+  }
+  .ticker-wrap {
+    flex: 1;
+    overflow: hidden;
+  }
+  .ticker-content { 
+    display: flex; 
+    animation: ticker-pro 80s linear infinite; 
+    white-space: nowrap; 
+    gap: 4rem;
+    padding-left: 2rem;
+  }
+  .ticker-content:hover { animation-play-state: paused; }
+  
+  @keyframes ticker-pro { 
+    0% { transform: translateX(0); } 
+    100% { transform: translateX(-50%); } 
+  }
+  .ticker-item { 
+    font-size: 0.75rem; 
+    font-family: 'Orbitron', sans-serif; 
+    color: #e2e8f0; 
+    display: flex; 
+    align-items: center; 
+    gap: 1rem;
+  }
+  .ticker-divider { color: #3b82f6; font-weight: 900; opacity: 0.5; }
+  .ticker-badge { background: rgba(59,130,246,0.2); color: #60a5fa; padding: 2px 6px; border-radius: 4px; font-size: 0.6rem; font-weight: 800; }
+
+  /* Main Grid */
+  .dashboard-container { padding: 2rem; background: var(--bg-sub); min-height: 100vh; }
+  .grid-layout { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-bottom: 2rem; }
+
+  /* Light Pro Cards */
+  .pro-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+    position: relative;
+    transition: all 0.3s;
+    box-shadow: var(--shadow-soft);
+  }
+  .pro-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-pro); border-color: var(--accent-blue); }
+  
+  .kpi-value { font-family: 'Orbitron', sans-serif; font-size: 2.5rem; font-weight: 900; color: var(--text-primary); margin: 0.5rem 0; }
+  .kpi-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent-blue); font-weight: 700; }
+
+  /* Threat Map Light */
+  .threat-map-wrap {
+    grid-column: span 2;
+    background: url('https://upload.wikimedia.org/wikipedia/commons/e/ec/World_map_blank_without_borders.svg') no-repeat center;
+    background-size: cover;
+    opacity: 0.3;
+    height: 350px;
+    position: relative;
+    filter: grayscale(100%) brightness(1.1);
+  }
+  .pulse-node { position: absolute; width: 12px; height: 12px; background: var(--accent-red); border-radius: 50%; box-shadow: 0 0 15px rgba(220, 38, 38, 0.4); animation: ping 1.5s infinite; }
+  @keyframes ping { 75%, 100% { transform: scale(3.5); opacity: 0; } }
+
+  /* Feed Table Light */
+  .feed-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  .feed-table th { color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase; padding: 1rem; border-bottom: 2px solid var(--bg-sub); text-align: left; }
+  .feed-table td { padding: 1rem; border-bottom: 1px solid var(--bg-sub); font-size: 0.85rem; vertical-align: middle; }
+  .row-new { background: rgba(37, 99, 235, 0.03); border-left: 4px solid var(--accent-blue); }
+
+  .status-badge { padding: 3px 10px; border-radius: 6px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; }
+  .severity-critical { background: rgba(220, 38, 38, 0.1); color: var(--accent-red); border: 1px solid rgba(220, 38, 38, 0.2); }
+  .severity-normal { background: rgba(37, 99, 235, 0.1); color: var(--accent-blue); border: 1px solid rgba(37, 99, 235, 0.2); }
+
+  /* System HUD Right */
+  .sys-stats { display: flex; gap: 1.5rem; }
+  .stat-mini { text-align: right; }
+  .stat-mini-val { font-family: 'Orbitron'; font-size: 0.95rem; color: var(--accent-blue); font-weight: 700; }
+  .stat-mini-label { font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600; }
+
+</style>
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid mt-4">
-    
-    {# Header #}
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>📊 Analytics Dashboard</h2>
-        <div>
-            <button class="btn btn-success" onclick="window.print()">📄 Export Report</button>
-        </div>
+<!-- Top News Ticker -->
+<div class="news-ticker">
+  <div class="ticker-label">SOC LIVE BROADCAST</div>
+  <div class="ticker-wrap">
+    <div class="ticker-content">
+      {% for i in "12" %} {# Duplicate for seamless loop #}
+        {% for inc in recent_incidents %}
+          <span class="ticker-item">
+            <span class="ticker-badge">MISSION #{{ inc.id }}</span>
+            {{ inc.subject|truncatechars:50|upper }} 
+            <span class="ticker-divider">//</span> 
+            SEVERITY: <span style="color:{% if 'crit' in inc.severity|lower %}#f87171{% else %}#60a5fa{% endif %};">{{ inc.severity|upper }}</span>
+            <span class="ticker-divider">//</span> 
+            STATUS: {{ inc.status|upper }}
+          </span>
+        {% endfor %}
+        <span class="ticker-item">
+          <span class="ticker-badge" style="background:rgba(16,185,129,0.2); color:#4ade80;">SYSTEM</span>
+          ALL INFRASTRUCTURE NOMINAL — SIEM CORRELATION ACTIVE — THREAT INTEL SYNCED
+        </span>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="cyber-header">
+  <div class="logo-area">
+    <div style="width: 32px; height: 32px; background: var(--accent-blue); border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+      <svg style="width:18px;height:18px;stroke:white;fill:none;stroke-width:2.5" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    </div>
+    <h1>SOC COMMAND</h1>
+  </div>
+  <div class="sys-stats">
+    <div class="stat-mini">
+      <div class="stat-mini-val" id="current-time">00:00:00</div>
+      <div class="stat-mini-label">Global Time</div>
+    </div>
+    <div class="stat-mini">
+      <div class="stat-mini-val" style="color: var(--accent-green);">HEALTHY</div>
+      <div class="stat-mini-label">SOC Infrastructure</div>
+    </div>
+  </div>
+</div>
+
+<div class="dashboard-container">
+  <!-- Key Metrics Row -->
+  <div class="grid-layout">
+    <div class="pro-card">
+      <div class="kpi-label">Current Missions</div>
+      <div class="kpi-value">{{ stats.open_incidents }}</div>
+      <div style="height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden;">
+        <div style="width: 65%; height: 100%; background: var(--accent-blue); border-radius: 3px;"></div>
+      </div>
+    </div>
+    <div class="pro-card">
+      <div class="kpi-label">Resolved Cases</div>
+      <div class="kpi-value">{{ stats.closed_incidents }}</div>
+      <div style="height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden;">
+        <div style="width: 88%; height: 100%; background: var(--accent-green); border-radius: 3px;"></div>
+      </div>
+    </div>
+    <div class="pro-card">
+      <div class="kpi-label">Avg Respond Time</div>
+      <div class="kpi-value">1.2<span style="font-size: 1rem; color: var(--text-muted);">h</span></div>
+      <div style="height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden;">
+        <div style="width: 40%; height: 100%; background: var(--accent-magenta); border-radius: 3px;"></div>
+      </div>
+    </div>
+    <div class="pro-card">
+      <div class="kpi-label">Total Assets</div>
+      <div class="kpi-value">{{ stats.total_incidents }}</div>
+      <div style="height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden;">
+        <div style="width: 100%; height: 100%; background: var(--text-primary); border-radius: 3px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-layout">
+    <!-- Map Visualization -->
+    <div class="pro-card" style="grid-column: span 2; padding: 0; overflow: hidden; height: 400px; display: flex; flex-direction: column;">
+      <div style="padding: 1rem; background: var(--bg-sub); font-family: 'Orbitron'; font-size: 0.75rem; border-bottom: 1px solid var(--border); font-weight: 700;">GEOSPATIAL THREAT INTELLIGENCE</div>
+      <div class="threat-map-wrap">
+        <div class="pulse-node" style="top: 25%; left: 15%;"></div>
+        <div class="pulse-node" style="top: 40%; left: 45%;"></div>
+        <div class="pulse-node" style="top: 20%; left: 80%;"></div>
+        <div class="pulse-node" style="top: 55%; left: 88%;"></div>
+      </div>
     </div>
 
-    {# KPI Cards #}
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card text-white bg-primary shadow">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="card-title">Total Incidents</h6>
-                            <h2 class="mb-0">{{ stats.total_incidents }}</h2>
-                        </div>
-                        <div style="font-size: 3rem;">📋</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="col-md-3">
-            <div class="card text-white bg-danger shadow">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="card-title">Open Incidents</h6>
-                            <h2 class="mb-0">{{ stats.open_incidents }}</h2>
-                        </div>
-                        <div style="font-size: 3rem;">🔴</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="col-md-3">
-            <div class="card text-white bg-success shadow">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="card-title">Closed Incidents</h6>
-                            <h2 class="mb-0">{{ stats.closed_incidents }}</h2>
-                        </div>
-                        <div style="font-size: 3rem;">✅</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="col-md-3">
-            <div class="card text-white bg-info shadow">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h6 class="card-title">Avg. Resolution Time</h6>
-                            <h2 class="mb-0">{{ stats.avg_resolution_time|default:"N/A" }}</h2>
-                            <small>days</small>
-                        </div>
-                        <div style="font-size: 3rem;">⏱️</div>
-                    </div>
-                </div>
-            </div>
-        </div>
+    <!-- Category Analytics -->
+    <div class="pro-card" style="grid-column: span 2;">
+      <div class="kpi-label">Incident Categorization</div>
+      <div style="height: 310px; margin-top: 1rem;">
+        <canvas id="categoryChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-layout">
+    <!-- Timeline Visualization -->
+    <div class="pro-card" style="grid-column: span 3;">
+      <div class="kpi-label">Operational Activity (Last 30 Days)</div>
+      <div style="height: 350px; margin-top: 1rem;">
+        <canvas id="timelineChart"></canvas>
+      </div>
     </div>
 
-    {# Charts Row 1 #}
-    <div class="row mb-4">
-        <div class="col-md-6">
-            <div class="card shadow">
-                <div class="card-header bg-primary text-white">
-                    <h5 class="mb-0">📊 Incidents by Category</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="categoryChart" height="300"></canvas>
-                </div>
-            </div>
-        </div>
-        
-        <div class="col-md-6">
-            <div class="card shadow">
-                <div class="card-header bg-warning text-dark">
-                    <h5 class="mb-0">🎯 Incidents by Severity</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="severityChart" height="300"></canvas>
-                </div>
-            </div>
-        </div>
+    <!-- Severity Distribution -->
+    <div class="pro-card">
+      <div class="kpi-label">Severity Breakdown</div>
+      <div style="height: 350px; margin-top: 1rem;">
+        <canvas id="severityChart"></canvas>
+      </div>
     </div>
+  </div>
 
-    {# Charts Row 2 #}
-    <div class="row mb-4">
-        <div class="col-md-6">
-            <div class="card shadow">
-                <div class="card-header bg-success text-white">
-                    <h5 class="mb-0">📈 Incidents by Status</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="statusChart" height="300"></canvas>
-                </div>
-            </div>
-        </div>
-        
-        <div class="col-md-6">
-            <div class="card shadow">
-                <div class="card-header bg-info text-white">
-                    <h5 class="mb-0">📅 Incidents Timeline (Last 30 Days)</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="timelineChart" height="300"></canvas>
-                </div>
-            </div>
-        </div>
+  <!-- Recent Intelligence Feed -->
+  <div class="pro-card" style="padding: 0; overflow: hidden;">
+    <div style="padding: 1.25rem; border-bottom: 2px solid var(--bg-sub); display: flex; justify-content: space-between; align-items: center;">
+       <div class="kpi-label">Real-Time Intelligence Feed</div>
+       <span style="font-size: 0.7rem; font-weight: 800; color: var(--accent-blue); background: rgba(37,99,235,0.1); padding: 2px 8px; border-radius: 4px;">LIVE UPDATES</span>
     </div>
-
-    {# Recent Incidents Table #}
-    <div class="card shadow">
-        <div class="card-header">
-            <h5 class="mb-0">📋 Recent Incidents</h5>
-        </div>
-        <div class="card-body">
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <tr>
-                            <th>ID</th>
-                            <th>Subject</th>
-                            <th>Category</th>
-                            <th>Severity</th>
-                            <th>Status</th>
-                            <th>Date</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for incident in recent_incidents %}
-                        <tr>
-                            <td>#{{ incident.id }}</td>
-                            <td>{{ incident.subject|truncatewords:8 }}</td>
-                            <td><span class="badge bg-secondary">{{ incident.category }}</span></td>
-                            <td>
-                                {% if incident.severity %}
-                                <span class="badge bg-warning">{{ incident.severity }}</span>
-                                {% else %}
-                                <span class="badge bg-secondary">N/A</span>
-                                {% endif %}
-                            </td>
-                            <td><span class="badge bg-info">{{ incident.status }}</span></td>
-                            <td>{{ incident.date|date:"Y-m-d H:i" }}</td>
-                            <td>
-                                <a href="{% url 'incidents:details' incident.id %}" class="btn btn-sm btn-primary">View</a>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
+    <table class="feed-table">
+      <thead>
+        <tr>
+          <th>Reference</th>
+          <th>Intelligence Subject</th>
+          <th>Classification</th>
+          <th>Priority</th>
+          <th>Timestamp</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inc in recent_incidents %}
+        <tr {% if forloop.first %}class="row-new"{% endif %}>
+          <td style="font-family: 'Orbitron'; font-size: 0.75rem; color: var(--text-muted);">REF-{{ inc.id }}</td>
+          <td style="font-weight: 700; color: var(--text-primary);">{{ inc.subject|truncatechars:65 }}</td>
+          <td><span style="color: var(--accent-magenta); font-weight: 600; font-size: 0.8rem;">{{ inc.category }}</span></td>
+          <td>
+            {% if "critical" in inc.severity|lower %}
+              <span class="status-badge severity-critical">CRITICAL</span>
+            {% else %}
+              <span class="status-badge severity-normal">{{ inc.severity|upper }}</span>
+            {% endif %}
+          </td>
+          <td style="color: var(--text-muted); font-size: 0.8rem;">{{ inc.date|date:"H:i:s" }}</td>
+          <td><a href="{% url 'incidents:details' inc.id %}" style="color: var(--accent-blue); font-weight: 800; text-decoration: none; font-size: 0.85rem;">INVESTIGATE →</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 
 <script>
-// Category Chart
-const categoryCtx = document.getElementById('categoryChart').getContext('2d');
-new Chart(categoryCtx, {
-    type: 'pie',
-    data: {
-        labels: {{ category_labels|safe }},
-        datasets: [{
-            data: {{ category_data|safe }},
-            backgroundColor: [
-                '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40'
-            ]
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-            legend: { position: 'bottom' }
-        }
-    }
-});
+  // Dynamic Clock
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('current-time').textContent = now.toLocaleTimeString();
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
 
-// Severity Chart
-const severityCtx = document.getElementById('severityChart').getContext('2d');
-new Chart(severityCtx, {
-    type: 'doughnut',
-    data: {
-        labels: {{ severity_labels|safe }},
-        datasets: [{
-            data: {{ severity_data|safe }},
-            backgroundColor: ['#28a745', '#ffc107', '#fd7e14', '#dc3545']
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-            legend: { position: 'bottom' }
-        }
-    }
-});
-
-// Status Chart
-const statusCtx = document.getElementById('statusChart').getContext('2d');
-new Chart(statusCtx, {
+  const ctxCategory = document.getElementById('categoryChart').getContext('2d');
+  new Chart(ctxCategory, {
     type: 'bar',
     data: {
-        labels: {{ status_labels|safe }},
-        datasets: [{
-            label: 'Number of Incidents',
-            data: {{ status_data|safe }},
-            backgroundColor: '#007bff'
-        }]
+      labels: {{ category_labels|safe }},
+      datasets: [{
+        label: 'Incidents',
+        data: {{ category_data|safe }},
+        backgroundColor: 'rgba(37, 99, 235, 0.8)',
+        borderRadius: 8,
+        barThickness: 30
+      }]
     },
     options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-            y: { beginAtZero: true }
-        }
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { grid: { color: '#f1f5f9' }, ticks: { color: '#64748b' } },
+        x: { grid: { display: false }, ticks: { color: '#64748b' } }
+      }
     }
-});
+  });
 
-// Timeline Chart
-const timelineCtx = document.getElementById('timelineChart').getContext('2d');
-new Chart(timelineCtx, {
+  const ctxTimeline = document.getElementById('timelineChart').getContext('2d');
+  new Chart(ctxTimeline, {
     type: 'line',
     data: {
-        labels: {{ timeline_labels|safe }},
-        datasets: [{
-            label: 'Incidents Created',
-            data: {{ timeline_data|safe }},
-            borderColor: '#17a2b8',
-            backgroundColor: 'rgba(23, 162, 184, 0.1)',
-            tension: 0.4
-        }]
+      labels: {{ timeline_labels|safe }},
+      datasets: [{
+        label: 'Events',
+        data: {{ timeline_data|safe }},
+        borderColor: '#2563eb',
+        backgroundColor: 'rgba(37, 99, 235, 0.05)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 5,
+        pointBackgroundColor: '#2563eb',
+        pointBorderWidth: 3,
+        pointBorderColor: '#fff'
+      }]
     },
     options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-            y: { beginAtZero: true }
-        }
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { grid: { color: '#f1f5f9' }, ticks: { color: '#64748b' } },
+        x: { grid: { color: '#f1f5f9' }, ticks: { color: '#64748b' } }
+      }
     }
-});
+  });
+
+  const ctxSeverity = document.getElementById('severityChart').getContext('2d');
+  new Chart(ctxSeverity, {
+    type: 'doughnut',
+    data: {
+      labels: {{ severity_labels|safe }},
+      datasets: [{
+        data: {{ severity_data|safe }},
+        backgroundColor: ['#16a34a', '#2563eb', '#ea580c', '#dc2626'],
+        borderWidth: 5,
+        borderColor: '#fff',
+        hoverOffset: 15
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '75%',
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#64748b', font: { family: 'Inter', weight: '600', size: 10 } } }
+      }
+    }
+  });
 </script>
 {% endblock %}

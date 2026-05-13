@@ -16,7 +16,6 @@ DATABASES = {
 }
 
 # Do not send real emails, print them to the console instead:
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # List of callables that know how to import templates from various sources.
 TEMPLATES[0]['OPTIONS']['loaders'] = (
@@ -36,3 +35,51 @@ try:
     from fir.config.dev import *
 except ImportError:
     pass
+
+# ============================================================================
+# MASTER THESIS ENHANCEMENT - INTELLIGENT SOC ALERTING SYSTEM
+# Student: Anouar Lahrour
+# Supervisor: Donatas Vitkus
+# Vilnius Tech - 2026
+# ============================================================================
+
+# Email Configuration (Console Backend - emails displayed in terminal)
+DEFAULT_FROM_EMAIL = 'FIR SOC Alerts <fir-notifications@localhost>'
+BASE_URL = 'http://127.0.0.1:8000'
+
+# SOC Alert Distribution Lists
+# For local testing, these are just placeholder emails
+SOC_CRITICAL_ALERTS = [
+    'soc-critical@localhost',
+]
+
+SOC_HIGH_PRIORITY_ALERTS = [
+    'soc-high@localhost',
+]
+
+SOC_ANALYTICS_ALERTS = [
+    'soc-analytics@localhost',
+]
+
+SOC_SLA_ALERTS = [
+    'soc-sla@localhost',
+]
+
+SOC_SECURITY_ALERTS = [
+    'soc-security@localhost',
+] 
+
+# ============================================================================
+# EMAIL CONFIGURATION - Console Backend (for local testing)
+# Emails will be displayed in terminal/console instead of being sent
+# ============================================================================
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = 'FIR SOC Alerts <fir-notifications@localhost>'
+BASE_URL = 'http://127.0.0.1:8000'
+
+# SOC Alert Recipients (for testing, just placeholder emails)
+SOC_CRITICAL_ALERTS = ['soc-critical@localhost']
+SOC_HIGH_PRIORITY_ALERTS = ['soc-high@localhost']
+SOC_ANALYTICS_ALERTS = ['soc-analytics@localhost']
+SOC_SLA_ALERTS = ['soc-sla@localhost']
+SOC_SECURITY_ALERTS = ['soc-security@localhost']

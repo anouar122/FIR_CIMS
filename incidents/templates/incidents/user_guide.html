@@ -1,399 +1,146 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}User Guide - FIR Enhanced{% endblock %}
+{% block title %}SOC Operations Command - Help & Intelligence Hub{% endblock %}
 
-{% block content %}
-<div class="container-fluid mt-4">
+{% block extra_head %}
+<style>
+  :root {
+    --kb-bg: #f8fafc;
+    --kb-sidebar: #1e293b;
+    --kb-accent: #3b82f6;
+    --kb-border: #e2e8f0;
+  }
+  body { background: var(--kb-bg) !important; font-family: 'Inter', sans-serif !important; }
+  
+  .kb-wrapper { display: flex; min-height: 100vh; margin-top: -8px; }
+  
+  /* Modern Sidebar */
+  .kb-sidebar { width: 280px; background: var(--kb-sidebar); color: white; padding: 2rem 1rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .kb-nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; color: #94a3b8; text-decoration: none; border-radius: 8px; font-size: 0.85rem; font-weight: 500; transition: all 0.2s; margin-bottom: 0.25rem; }
+  .kb-nav-item:hover { background: rgba(255,255,255,0.05); color: white; }
+  .kb-nav-item.active { background: var(--kb-accent); color: white; }
+  
+  /* Main Content */
+  .kb-content { flex: 1; padding: 3rem 4rem; max-width: 900px; }
+  .kb-section { margin-bottom: 4rem; scroll-margin-top: 2rem; }
+  .kb-title { font-size: 2.25rem; font-weight: 800; color: #0f172a; margin-bottom: 1rem; }
+  .kb-subtitle { font-size: 1.1rem; color: #64748b; margin-bottom: 3rem; }
+  
+  .kb-card { background: white; border: 1px solid var(--kb-border); border-radius: 16px; padding: 2rem; margin-bottom: 2rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+  .kb-card h3 { font-size: 1.25rem; font-weight: 700; color: #1e293b; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+  
+  .pro-badge { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; padding: 0.2rem 0.5rem; border-radius: 4px; background: #dbeafe; color: #1e40af; }
+  
+  pre { background: #f1f5f9; padding: 1rem; border-radius: 8px; font-size: 0.85rem; border: 1px solid var(--kb-border); }
+  
+  .toc-title { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #64748b; margin: 2rem 0 0.75rem 1rem; }
+</style>
+{% endblock %}
+
+{% block content_wrapper %}
+<div class="kb-wrapper">
+  <!-- Modern Knowledge Sidebar -->
+  <aside class="kb-sidebar">
+    <div style="font-weight: 800; font-size: 1.2rem; margin-bottom: 2rem; padding-left: 1rem;">
+      <span style="color: var(--kb-accent);">SOC</span> Knowledge Hub
+    </div>
     
-    <div class="text-center mb-5">
-        <h1>📚 FIR Enhanced - User Guide</h1>
-        <p class="lead text-muted">Master Thesis Enhancement - Complete Documentation</p>
-        <p class="text-muted">By Anouar | Supervisor: Donatas Vitkus | Vilnius Tech 2026</p>
+    <div class="toc-title">Core Operations</div>
+    <a href="#quickstart" class="kb-nav-item active">🚀 Quick Start Guide</a>
+    <a href="#coordination" class="kb-nav-item">🤝 Team Coordination</a>
+    <a href="#evidence" class="kb-nav-item">🔒 Evidence Handling</a>
+    
+    <div class="toc-title">Intelligence & SLA</div>
+    <a href="#matching" class="kb-nav-item">🧠 Smart Matching</a>
+    <a href="#sla" class="kb-nav-item">⏱️ MTTR Performance</a>
+    <a href="#audit" class="kb-nav-item">📋 Auditing & Reports</a>
+    
+    <div class="toc-title">Technical Support</div>
+    <a href="#faq" class="kb-nav-item">❓ Common Questions</a>
+    <a href="#troubleshooting" class="kb-nav-item">🔧 Troubleshooting</a>
+  </aside>
+
+  <!-- Content Area -->
+  <main class="kb-content">
+    <section id="quickstart" class="kb-section">
+      <h1 class="kb-title">Welcome to SOC Next-Gen</h1>
+      <p class="kb-subtitle">Complete operational intelligence and management documentation.</p>
+      
+      <div class="kb-card">
+        <h3>The Analyst Workflow <span class="pro-badge">Standard Procedure</span></h3>
+        <p>A standard incident response in this environment follows four high-speed phases:</p>
+        <ol style="line-height: 2;">
+          <li><strong>Detection:</strong> Automatic alerts from Wazuh or manual entry.</li>
+          <li><strong>Acknowledgment:</strong> Click "Acknowledge SLA" to stop the MTTA timer.</li>
+          <li><strong>Coordination:</strong> Join the Tiered Bridge channels to collaborate.</li>
+          <li><strong>Resolution:</strong> Close the incident to trigger MTTR Tier calculation.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="coordination" class="kb-section">
+      <h2 class="kb-title">Team Coordination</h2>
+      <div class="kb-card">
+        <h3>Multi-Tier Chat Hub</h3>
+        <p>The floating hub at the bottom-right allows for cross-tier intelligence sharing:</p>
+        <ul>
+          <li><strong>My Tier:</strong> Private collaboration for your specific level.</li>
+          <li><strong>Bridge Channels:</strong> T1/T2 and T2/T3 escalation bridges.</li>
+          <li><strong>Global Broadcast:</strong> Critical managerial alerts (Read-only for analysts).</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="sla" class="kb-section">
+      <h2 class="kb-title">MTTR Performance Tiers</h2>
+      <div class="kb-card">
+        <h3>The Hall of Fame</h3>
+        <p>Every incident you resolve is categorized by speed. Earn trophies for your profile:</p>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+          <div style="padding:1rem; border:1px solid #fbbf24; border-radius:12px; background:rgba(251,191,36,0.05);">
+            <strong style="color:#fbbf24;">🏆 GOLD TIER</strong>
+            <div style="font-size:0.8rem;">Resolution in under 4 hours. Reserved for the most elite response.</div>
+          </div>
+          <div style="padding:1rem; border:1px solid #94a3b8; border-radius:12px; background:rgba(148,163,184,0.05);">
+            <strong style="color:#64748b;">🥈 SILVER TIER</strong>
+            <div style="font-size:0.8rem;">Resolution in under 12 hours. High-standard professional response.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="audit" class="kb-section">
+      <h2 class="kb-title">Auditing & Reports</h2>
+      <div class="kb-card">
+        <h3>Institutional-Grade Reports</h3>
+        <p>Managers can generate the <strong>Security Audit Report</strong> from the C2 Panel. This report is designed for compliance officers and includes:</p>
+        <ul>
+          <li>Full tamper-proof activity logs.</li>
+          <li>SLA Performance histograms.</li>
+          <li>Signature fields for formal certification.</li>
+        </ul>
+      </div>
+    </section>
+
+    <div style="text-align: center; color: #94a3b8; font-size: 0.8rem; margin-top: 5rem; padding-bottom: 5rem;">
+      &copy; 2026 SOC Command Center | Master Thesis Project by Anouar
     </div>
-
-    {# Quick Navigation #}
-    <div class="card mb-4 shadow">
-        <div class="card-header bg-primary text-white">
-            <h5 class="mb-0">🗺️ Quick Navigation</h5>
-        </div>
-        <div class="card-body">
-            <div class="row">
-                <div class="col-md-4">
-                    <ul class="list-unstyled">
-                        <li><a href="#evidence">🔒 Evidence Management</a></li>
-                        <li><a href="#timeline">⏱️ Timeline Visualization</a></li>
-                        <li><a href="#analytics">📊 Analytics Dashboard</a></li>
-                    </ul>
-                </div>
-                <div class="col-md-4">
-                    <ul class="list-unstyled">
-                        <li><a href="#audit">📋 Audit Log</a></li>
-                        <li><a href="#reports">📄 PDF Reports</a></li>
-                        <li><a href="#faq">❓ FAQ</a></li>
-                    </ul>
-                </div>
-                <div class="col-md-4">
-                    <ul class="list-unstyled">
-                        <li><a href="#shortcuts">⌨️ Keyboard Shortcuts</a></li>
-                        <li><a href="#troubleshooting">🔧 Troubleshooting</a></li>
-                        <li><a href="#contact">📧 Support</a></li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {# Evidence Management #}
-    <div class="card mb-4 shadow" id="evidence">
-        <div class="card-header bg-success text-white">
-            <h4 class="mb-0">🔒 Enhanced Evidence Management</h4>
-        </div>
-        <div class="card-body">
-            <h5>Overview</h5>
-            <p>The Enhanced Evidence Management system provides secure, tamper-proof evidence handling with automatic SHA-256 hash calculation and chain of custody tracking.</p>
-            
-            <h5 class="mt-4">📤 How to Upload Evidence</h5>
-            <ol>
-                <li>Navigate to an incident details page</li>
-                <li>Click on the <span class="badge bg-success">Evidence</span> tab</li>
-                <li>Click the <button class="btn btn-sm btn-success">➕ Upload New Evidence</button> button</li>
-                <li>Fill in the form:
-                    <ul>
-                        <li><strong>Evidence File:</strong> Select your file (max 100MB)</li>
-                        <li><strong>Category:</strong> Choose the appropriate category (Network, Disk, Memory, Log, Email, Screenshot, Other)</li>
-                        <li><strong>Description:</strong> Provide context about the evidence</li>
-                    </ul>
-                </li>
-                <li>Click <button class="btn btn-sm btn-success">⬆️ Upload Evidence</button></li>
-                <li>The system will automatically:
-                    <ul>
-                        <li>Calculate SHA-256 hash</li>
-                        <li>Extract file metadata (size, type)</li>
-                        <li>Record chain of custody (who, when)</li>
-                        <li>Create timeline event</li>
-                    </ul>
-                </li>
-            </ol>
-
-            <h5 class="mt-4">🔍 How to Verify Evidence Integrity</h5>
-            <ol>
-                <li>Go to the evidence you want to verify</li>
-                <li>Click <button class="btn btn-sm btn-warning">🔍 Verify Integrity</button></li>
-                <li>System will:
-                    <ul>
-                        <li>Recalculate the SHA-256 hash</li>
-                        <li>Compare with original hash</li>
-                        <li>Display verification status</li>
-                        <li>Log the verification action</li>
-                    </ul>
-                </li>
-                <li>If successful, badge changes to <span class="badge bg-success">✅ Verified</span></li>
-            </ol>
-
-            <h5 class="mt-4">📥 How to Download Evidence</h5>
-            <ol>
-                <li>Click the <button class="btn btn-sm btn-primary">📥 Download</button> button</li>
-                <li>File downloads with original filename</li>
-                <li>Verify downloaded file hash matches displayed hash</li>
-            </ol>
-
-            <div class="alert alert-info mt-4">
-                <strong>💡 Best Practices:</strong>
-                <ul class="mb-0">
-                    <li>Always verify integrity after download</li>
-                    <li>Use descriptive filenames and descriptions</li>
-                    <li>Select correct category for easier filtering</li>
-                    <li>Never modify evidence files after upload</li>
-                </ul>
-            </div>
-        </div>
-    </div>
-
-    {# Timeline Visualization #}
-    <div class="card mb-4 shadow" id="timeline">
-        <div class="card-header bg-info text-white">
-            <h4 class="mb-0">⏱️ Timeline Visualization</h4>
-        </div>
-        <div class="card-body">
-            <h5>Overview</h5>
-            <p>The Timeline feature provides a visual, chronological view of all incident events, automatically generated as actions occur.</p>
-            
-            <h5 class="mt-4">📅 How to Access Timeline</h5>
-            <ol>
-                <li>Open an incident</li>
-                <li>Click the <span class="badge bg-info">⏱️ Timeline</span> tab</li>
-                <li>View interactive timeline with all events</li>
-            </ol>
-
-            <h5 class="mt-4">🔍 How to Use Filters</h5>
-            <ul>
-                <li><button class="btn btn-sm btn-outline-primary">All Events</button> - Show all events</li>
-                <li><button class="btn btn-sm btn-outline-primary">🔵 Detection</button> - Show only detection events</li>
-                <li><button class="btn btn-sm btn-outline-warning">🟡 Investigation</button> - Show only investigation events</li>
-                <li><button class="btn btn-sm btn-outline-danger">🟠 Containment</button> - Show only containment events</li>
-                <li><button class="btn btn-sm btn-outline-success">🟢 Recovery</button> - Show only recovery events</li>
-                <li><button class="btn btn-sm btn-outline-secondary">🟣 Evidence</button> - Show only evidence uploads</li>
-            </ul>
-
-            <h5 class="mt-4">📊 How to Export Timeline</h5>
-            <ol>
-                <li>Click <button class="btn btn-sm btn-info">📊 Export CSV</button> for spreadsheet</li>
-                <li>Click <button class="btn btn-sm btn-success">📄 Export PDF</button> for report</li>
-            </ol>
-
-            <h5 class="mt-4">🤖 Auto-Generated Events</h5>
-            <p>Timeline events are automatically created for:</p>
-            <ul>
-                <li>Incident creation</li>
-                <li>Evidence uploads</li>
-                <li>Comments added</li>
-                <li>Status changes</li>
-            </ul>
-        </div>
-    </div>
-
-    {# Analytics Dashboard #}
-    <div class="card mb-4 shadow" id="analytics">
-        <div class="card-header bg-warning text-dark">
-            <h4 class="mb-0">📊 Analytics Dashboard</h4>
-        </div>
-        <div class="card-body">
-            <h5>Overview</h5>
-            <p>The Analytics Dashboard provides real-time metrics, KPIs, and visualizations for SOC management and reporting.</p>
-            
-            <h5 class="mt-4">📈 How to Access Analytics</h5>
-            <ol>
-                <li>Click <span class="badge bg-warning text-dark">📊 Analytics</span> in the main menu</li>
-                <li>View comprehensive dashboard with:
-                    <ul>
-                        <li>4 KPI cards (Total, Open, Closed, Avg Resolution Time)</li>
-                        <li>4 interactive charts (Category, Severity, Status, Timeline)</li>
-                        <li>Recent incidents table</li>
-                    </ul>
-                </li>
-            </ol>
-
-            <h5 class="mt-4">📄 How to Export Reports</h5>
-            <ol>
-                <li>Click <button class="btn btn-sm btn-success">📄 Export Report</button></li>
-                <li>Or use browser print function (Ctrl+P)</li>
-            </ol>
-
-            <h5 class="mt-4">📊 Available Metrics</h5>
-            <ul>
-                <li><strong>Total Incidents:</strong> All incidents in system</li>
-                <li><strong>Open Incidents:</strong> Currently active incidents</li>
-                <li><strong>Closed Incidents:</strong> Resolved incidents</li>
-                <li><strong>Avg Resolution Time:</strong> MTTR calculation</li>
-                <li><strong>By Category:</strong> Distribution by incident type</li>
-                <li><strong>By Severity:</strong> Distribution by criticality</li>
-                <li><strong>By Status:</strong> Current incident states</li>
-                <li><strong>Timeline (30 days):</strong> Incident trends</li>
-            </ul>
-        </div>
-    </div>
-
-    {# Audit Log #}
-    <div class="card mb-4 shadow" id="audit">
-        <div class="card-header bg-secondary text-white">
-            <h4 class="mb-0">📋 Audit Log</h4>
-        </div>
-        <div class="card-body">
-            <h5>Overview</h5>
-            <p>Complete audit trail of all system actions for compliance, forensics, and accountability.</p>
-            
-            <h5 class="mt-4">🔍 How to Access Audit Log</h5>
-            <ol>
-                <li>Click <span class="badge bg-secondary">📋 Audit Log</span> in the menu (Admin only)</li>
-                <li>View complete list of all actions</li>
-            </ol>
-
-            <h5 class="mt-4">🔎 How to Filter Logs</h5>
-            <ul>
-                <li><strong>By Action Type:</strong> Evidence, Incident, Verification, Deletion</li>
-                <li><strong>By User:</strong> Filter by specific user</li>
-                <li><strong>By Date Range:</strong> From/To dates</li>
-            </ul>
-
-            <h5 class="mt-4">📄 What is Logged</h5>
-            <ul>
-                <li>Evidence uploads</li>
-                <li>Integrity verifications</li>
-                <li>Evidence deletions</li>
-                <li>Incident creation/modification</li>
-                <li>Comments added</li>
-                <li>Status changes</li>
-            </ul>
-
-            <div class="alert alert-warning mt-4">
-                <strong>⚠️ Important:</strong> Audit logs are immutable and cannot be modified or deleted. They serve as legal evidence and compliance documentation.
-            </div>
-        </div>
-    </div>
-
-    {# PDF Reports #}
-    <div class="card mb-4 shadow" id="reports">
-        <div class="card-header bg-danger text-white">
-            <h4 class="mb-0">📄 PDF Reports</h4>
-        </div>
-        <div class="card-body">
-            <h5>Overview</h5>
-            <p>Generate professional PDF reports for incidents including all evidence and timeline events.</p>
-            
-            <h5 class="mt-4">📥 How to Export PDF Report</h5>
-            <ol>
-                <li>Open an incident</li>
-                <li>Click <button class="btn btn-sm btn-success">📄 Export PDF Report</button> in the header</li>
-                <li>PDF downloads automatically</li>
-            </ol>
-
-            <h5 class="mt-4">📋 Report Contents</h5>
-            <ul>
-                <li>Incident details (ID, Subject, Category, Status, Severity)</li>
-                <li>Full description</li>
-                <li>Evidence table with:
-                    <ul>
-                        <li>Filename</li>
-                        <li>Category</li>
-                        <li>SHA-256 hash (truncated)</li>
-                        <li>Upload date</li>
-                        <li>Verification status</li>
-                    </ul>
-                </li>
-                <li>Timeline events (last 10)</li>
-                <li>Generation metadata (date, user)</li>
-            </ul>
-        </div>
-    </div>
-
-    {# FAQ #}
-    <div class="card mb-4 shadow" id="faq">
-        <div class="card-header bg-primary text-white">
-            <h4 class="mb-0">❓ Frequently Asked Questions (FAQ)</h4>
-        </div>
-        <div class="card-body">
-            <h5>Q: What is SHA-256 hash and why is it important?</h5>
-            <p><strong>A:</strong> SHA-256 is a cryptographic hash function that creates a unique "fingerprint" of a file. Any change to the file, no matter how small, will result in a completely different hash. This ensures evidence integrity and is admissible in legal proceedings.</p>
-
-            <h5 class="mt-3">Q: What happens if integrity verification fails?</h5>
-            <p><strong>A:</strong> If verification fails, it means the file has been modified or corrupted. The system will display an error message and log the failed verification. You should investigate immediately and potentially re-acquire the evidence.</p>
-
-            <h5 class="mt-3">Q: Can I delete evidence?</h5>
-            <p><strong>A:</strong> Yes, but only users with "handle_incidents" permission can delete evidence. All deletions are logged in the audit trail and cannot be undone.</p>
-
-            <h5 class="mt-3">Q: What file types are supported?</h5>
-            <p><strong>A:</strong> All file types are supported. The system automatically detects the MIME type and stores it with the evidence metadata.</p>
-
-            <h5 class="mt-3">Q: What is the maximum file size?</h5>
-            <p><strong>A:</strong> Currently 100MB per file. Contact your administrator if you need to upload larger files.</p>
-
-            <h5 class="mt-3">Q: How long are audit logs kept?</h5>
-            <p><strong>A:</strong> Audit logs are kept indefinitely for compliance purposes. They are stored in the database and backed up regularly.</p>
-
-            <h5 class="mt-3">Q: Can I edit evidence after upload?</h5>
-            <p><strong>A:</strong> No. Evidence files are immutable once uploaded. If you need to make changes, you must delete the old file and upload a new one (both actions will be logged).</p>
-        </div>
-    </div>
-
-    {# Keyboard Shortcuts #}
-    <div class="card mb-4 shadow" id="shortcuts">
-        <div class="card-header bg-info text-white">
-            <h4 class="mb-0">⌨️ Keyboard Shortcuts</h4>
-        </div>
-        <div class="card-body">
-            <div class="row">
-                <div class="col-md-6">
-                    <h5>General</h5>
-                    <ul class="list-unstyled">
-                        <li><kbd>Ctrl</kbd> + <kbd>P</kbd> - Print / Export</li>
-                        <li><kbd>Ctrl</kbd> + <kbd>F</kbd> - Search</li>
-                        <li><kbd>Esc</kbd> - Close modals</li>
-                    </ul>
-                </div>
-                <div class="col-md-6">
-                    <h5>Navigation</h5>
-                    <ul class="list-unstyled">
-                        <li><kbd>Alt</kbd> + <kbd>D</kbd> - Dashboard</li>
-                        <li><kbd>Alt</kbd> + <kbd>I</kbd> - Incidents</li>
-                        <li><kbd>Alt</kbd> + <kbd>A</kbd> - Analytics</li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {# Troubleshooting #}
-    <div class="card mb-4 shadow" id="troubleshooting">
-        <div class="card-header bg-warning text-dark">
-            <h4 class="mb-0">🔧 Troubleshooting</h4>
-        </div>
-        <div class="card-body">
-            <h5>Problem: File upload fails</h5>
-            <ul>
-                <li>Check file size (max 100MB)</li>
-                <li>Ensure you have "handle_incidents" permission</li>
-                <li>Check browser console for errors</li>
-                <li>Try a different browser</li>
-            </ul>
-
-            <h5 class="mt-3">Problem: Hash doesn't match</h5>
-            <ul>
-                <li>File may have been modified</li>
-                <li>Download may have been corrupted</li>
-                <li>Re-download and verify again</li>
-                <li>Contact administrator if persists</li>
-            </ul>
-
-            <h5 class="mt-3">Problem: Can't see Audit Log menu</h5>
-            <ul>
-                <li>Audit Log is only visible to staff/admin users</li>
-                <li>Contact administrator for access</li>
-            </ul>
-
-            <h5 class="mt-3">Problem: Timeline not showing events</h5>
-            <ul>
-                <li>Ensure filters are not hiding events</li>
-                <li>Click "All Events" to reset filters</li>
-                <li>Refresh the page</li>
-            </ul>
-        </div>
-    </div>
-
-    {# Contact Support #}
-    <div class="card mb-4 shadow" id="contact">
-        <div class="card-header bg-success text-white">
-            <h4 class="mb-0">📧 Support & Contact</h4>
-        </div>
-        <div class="card-body">
-            <div class="row">
-                <div class="col-md-6">
-                    <h5>Technical Support</h5>
-                    <p>For technical issues or questions:</p>
-                    <ul>
-                        <li><strong>Email:</strong> support@example.com</li>
-                        <li><strong>Phone:</strong> +370 XXX XXXXX</li>
-                        <li><strong>Hours:</strong> Mon-Fri, 9:00-17:00 EET</li>
-                    </ul>
-                </div>
-                <div class="col-md-6">
-                    <h5>Master Thesis Project</h5>
-                    <p>This enhancement is part of a Master's thesis:</p>
-                    <ul>
-                        <li><strong>Student:</strong> Anouar</li>
-                        <li><strong>Supervisor:</strong> Donatas Vitkus</li>
-                        <li><strong>Institution:</strong> Vilnius Tech</li>
-                        <li><strong>Year:</strong> 2026</li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {# Back to Top #}
-    <div class="text-center mb-5">
-        <a href="#" class="btn btn-primary btn-lg">⬆️ Back to Top</a>
-    </div>
-
+  </main>
 </div>
+
+<script>
+  // Simple scroll spy for sidebar
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        document.querySelectorAll('.kb-nav-item').forEach(link => {
+          link.classList.toggle('active', link.getAttribute('href').substring(1) === entry.target.id);
+        });
+      }
+    });
+  }, { threshold: 0.5 });
+
+  document.querySelectorAll('.kb-section').forEach(section => observer.observe(section));
+</script>
 {% endblock %}

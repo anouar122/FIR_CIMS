@@ -24,6 +24,9 @@ from incidents.models import (
     IncidentStatus,
     get_initial_status,
     CONFIDENTIALITY_LEVEL,
+    IncidentEscalationLog,
+    IncidentAssignmentDecision,
+    IncidentAutomationState,
 )
 from fir_plugins.templatetags.markdown import render_markdown
 from fir.config.base import INSTALLED_APPS
@@ -248,6 +251,7 @@ class IncidentSerializer(serializers.ModelSerializer):
     )
     last_comment_date = serializers.DateTimeField(read_only=True)
     last_comment_action = serializers.CharField(read_only=True)
+    primary_handler = serializers.SerializerMethodField()
 
     can_edit = serializers.SerializerMethodField()
 
@@ -355,6 +359,12 @@ class IncidentSerializer(serializers.ModelSerializer):
         except Incident.DoesNotExist:
             return False
 
+    def get_primary_handler(self, obj):
+        # We need to import IncidentCoordination here to avoid circular imports if any
+        from incidents.models import IncidentCoordination
+        handler = IncidentCoordination.objects.filter(incident=obj, is_primary=True, is_active=True).first()
+        return handler.user.username if handler else "Unassigned"
+
 
 class ValidAttributeSerializer(serializers.ModelSerializer):
     categories = serializers.SlugRelatedField(
@@ -439,3 +449,51 @@ class StatusSerializer(serializers.ModelSerializer):
         model = IncidentStatus
         fields = ["id", "name", "icon", "flag"]
         read_only_fields = ["id"]
+
+
+class IncidentEscalationLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = IncidentEscalationLog
+        fields = [
+            "id",
+            "incident",
+            "from_tier",
+            "to_tier",
+            "reason",
+            "sla_hours",
+            "triggered_by",
+            "triggered_by_automation",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
+class IncidentAssignmentDecisionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = IncidentAssignmentDecision
+        fields = [
+            "id",
+            "incident",
+            "analyst",
+            "triggered_by",
+            "score",
+            "reason",
+            "created_at",
+            "created_by_automation",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
+class IncidentAutomationStateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = IncidentAutomationState
+        fields = [
+            "id",
+            "source",
+            "last_run_at",
+            "last_cursor",
+            "status",
+            "details",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "updated_at"]

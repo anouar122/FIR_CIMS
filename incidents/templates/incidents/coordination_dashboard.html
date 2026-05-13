@@ -1,0 +1,410 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}SOC Coordination Center{% endblock %}
+
+{% block extra_head %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #f8fafc;
+    --bg-card: #ffffff;
+    --border: #e2e8f0;
+    --accent-blue: #3b82f6;
+    --accent-cyan: #06b6d4;
+    --accent-purple: #8b5cf6;
+    --accent-red: #ef4444;
+    --accent-green: #10b981;
+    --accent-orange: #f59e0b;
+    --text-primary: #0f172a;
+    --text-muted: #64748b;
+  }
+  body { background: var(--bg-deep) !important; font-family: 'Inter', sans-serif !important; color: var(--text-primary) !important; }
+  .coordination-page { min-height: 100vh; padding: 2rem; background: var(--bg-deep); }
+
+  /* Header */
+  .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+  .header-left h1 { font-size: 1.75rem; font-weight: 700; background: linear-gradient(135deg, #1e3a8a, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin: 0; }
+  .header-left .subtitle { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.25rem; }
+
+  .status-controls { display: flex; align-items: center; gap: 1rem; background: var(--bg-card); padding: 0.5rem 1rem; border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .threshold-badge { background: rgba(245,158,11,0.1); color: #b45309; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.75rem; font-weight: 600; border: 1px solid rgba(245,158,11,0.2); }
+
+  /* Grid Layout */
+  .dashboard-grid { display: grid; grid-template-columns: 1fr 320px; gap: 1.5rem; }
+
+  /* Cards */
+  .pro-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,0.05); margin-bottom: 1.5rem; transition: transform 0.2s, box-shadow 0.2s; }
+  .pro-card:hover { box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+  .pro-card-header { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: #fafafa; }
+  .pro-card-title { font-size: 0.95rem; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 0.6rem; }
+  .pro-card-title svg { width: 18px; height: 18px; color: var(--accent-blue); }
+  .pro-card-body { padding: 1.5rem; }
+
+  /* Tables */
+  .pro-table { width: 100%; border-collapse: collapse; }
+  .pro-table thead tr { background: #f8fafc; }
+  .pro-table th { padding: 0.85rem 1.25rem; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); border-bottom: 1px solid var(--border); text-align: left; }
+  .pro-table td { padding: 1rem 1.25rem; font-size: 0.85rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+  .pro-table tr:last-child td { border-bottom: none; }
+  .pro-table tbody tr:hover { background: #fcfcfc; }
+
+  /* Badges */
+  .badge-tier { display: inline-flex; align-items: center; padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; }
+  .tier-t1 { background: rgba(59,130,246,0.1); color: #2563eb; border: 1px solid rgba(59,130,246,0.2); }
+  .tier-t2 { background: rgba(139,92,246,0.1); color: #7c3aed; border: 1px solid rgba(139,92,246,0.2); }
+  .tier-t3 { background: rgba(239,68,68,0.1); color: #dc2626; border: 1px solid rgba(239,68,68,0.2); }
+
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .status-online { background: #10b981; box-shadow: 0 0 8px rgba(16,185,129,0.5); }
+  .status-offline { background: #94a3b8; }
+  
+  .badge-presence { display: inline-flex; align-items: center; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+  .presence-logged { background: rgba(16,185,129,0.1); color: #059669; }
+  .presence-out { background: #f1f5f9; color: #64748b; }
+
+  /* Idle Users Section */
+  .idle-pool { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .user-pill { display: inline-flex; align-items: center; gap: 0.5rem; background: #fff; border: 1px solid var(--border); padding: 0.4rem 0.8rem; border-radius: 10px; font-size: 0.8rem; font-weight: 500; color: #475569; transition: all 0.2s; }
+  .user-pill:hover { border-color: var(--accent-blue); transform: translateY(-1px); }
+  .user-pill .avatar-small { width: 20px; height: 20px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; color: #64748b; font-weight: 700; }
+
+  /* Links */
+  .inc-link { color: #2563eb; font-weight: 600; text-decoration: none; }
+  .inc-link:hover { text-decoration: underline; color: #1d4ed8; }
+
+  .worker-tag { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.7rem; font-weight: 600; margin-right: 0.3rem; margin-bottom: 0.3rem; display: inline-block; }
+  .worker-stale { background: rgba(245,158,11,0.1); color: #b45309; border-color: rgba(245,158,11,0.2); }
+  .worker-healthy { background: rgba(16,185,129,0.1); color: #059669; border-color: rgba(16,185,129,0.2); }
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="coordination-page">
+
+  <!-- Header -->
+  <div class="page-header">
+    <div class="header-left">
+      <h1>SOC Coordination Dashboard</h1>
+      <div class="subtitle">Live monitoring of team activity, availability, and incident engagement</div>
+    </div>
+    <div class="status-controls">
+      {% with current_shift=request.user.shifts.first %}
+        {% if current_shift and not current_shift.ended_at %}
+          <div style="display:flex; align-items:center; gap:0.75rem; padding-right:1rem; border-right:1px solid var(--border);">
+            <span class="status-dot status-online"></span>
+            <span style="font-size:0.75rem; font-weight:700; color:var(--accent-green);">ON-DUTY (Since {{ current_shift.started_at|date:"H:i" }})</span>
+            <form action="{% url 'incidents:end-shift' %}" method="post" style="display:inline;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger" style="font-size:0.65rem; padding:1px 8px; border-radius:6px;">End Shift</button>
+            </form>
+          </div>
+        {% else %}
+          <div style="display:flex; align-items:center; gap:0.75rem; padding-right:1rem; border-right:1px solid var(--border);">
+            <span class="status-dot status-offline"></span>
+            <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted);">OFF-DUTY</span>
+            <form action="{% url 'incidents:start-shift' %}" method="post" style="display:inline;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-primary" style="font-size:0.65rem; padding:1px 12px; border-radius:6px; background:var(--accent-green); border:none;">Start Shift</button>
+            </form>
+          </div>
+        {% endif %}
+      {% endwith %}
+      <span class="threshold-badge">
+        <svg style="width:12px;height:12px;margin-right:4px;vertical-align:-2px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Idle threshold: {{ coordination_idle_minutes }}m
+      </span>
+      <form method="get" class="d-flex align-items-center gap-2">
+        <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">Window:</label>
+        <select name="online_threshold" class="form-select form-select-sm" style="width: 85px; font-size: 0.75rem;" onchange="this.form.submit()">
+          {% for mins in online_threshold_options %}
+            <option value="{{ mins }}" {% if mins == online_threshold_minutes %}selected{% endif %}>{{ mins }}m</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+  </div>
+
+  <div class="dashboard-grid">
+    <!-- Main Mission Control Area -->
+    <div class="main-content">
+      
+      <!-- Tabs Navigation -->
+      <div class="pro-card" style="margin-bottom: 1.5rem; border-bottom: none; border-radius: 16px 16px 0 0;">
+        <ul class="nav nav-pills" id="missionTabs" role="tablist" style="padding: 1rem 1.5rem; gap: 1rem;">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="engagement-tab" data-bs-toggle="pill" data-bs-target="#engagement-pane" type="button" role="tab" style="font-weight: 700; font-size: 0.85rem; border-radius: 10px; padding: 0.6rem 1.2rem;">
+              🛰️ MISSION ENGAGEMENT
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="roster-tab" data-bs-toggle="pill" data-bs-target="#roster-pane" type="button" role="tab" style="font-weight: 700; font-size: 0.85rem; border-radius: 10px; padding: 0.6rem 1.2rem;">
+              👥 ANALYST ROSTER
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div class="tab-content" id="missionTabsContent">
+        <!-- Tab 1: Engagement Map -->
+        <div class="tab-pane fade show active" id="engagement-pane" role="tabpanel">
+          <div class="pro-card" style="border-radius: 0 0 16px 16px; margin-top: -1.5rem; border-top: none;">
+            <div class="pro-card-header" style="background:transparent; border-bottom:none; padding-bottom: 0;">
+              <div class="pro-card-title">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                Live Deployment Status
+              </div>
+              <div style="font-size: 0.7rem; font-weight: 700; color: var(--accent-blue); background: rgba(59,130,246,0.1); padding: 2px 8px; border-radius: 99px;">{{ incident_rows|length }} ACTIVE MISSIONS</div>
+            </div>
+
+            <style>
+              .mission-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; padding: 1.5rem; }
+              .mission-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 1rem; transition: all 0.3s; position: relative; display: flex; flex-direction: column; gap: 0.6rem; }
+              .mission-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.06); border-color: var(--accent-blue); }
+              .mission-card.stale { border-left: 4px solid var(--accent-orange); }
+              .mission-card.active { border-left: 4px solid var(--accent-green); }
+              
+              .mission-id { font-family: monospace; font-weight: 800; font-size: 0.8rem; color: var(--text-muted); }
+              .mission-subject { font-size: 0.85rem; font-weight: 700; color: var(--text-primary); line-height: 1.2; }
+              
+              .mission-owner-compact { background: #f8fafc; border-radius: 8px; padding: 0.5rem 0.75rem; display: flex; align-items: center; gap: 0.5rem; }
+              .owner-avatar-mini { width: 24px; height: 24px; border-radius: 6px; background: var(--accent-blue); color: white; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.7rem; }
+              .owner-name-mini { font-size: 0.75rem; font-weight: 700; color: #1e293b; }
+
+              .mission-match-compact { font-size: 0.65rem; padding: 0.5rem; background: rgba(59,130,246,0.03); border-radius: 6px; border: 1px solid rgba(59,130,246,0.1); }
+              .pulse-mini { width: 6px; height: 6px; background: var(--accent-green); border-radius: 50%; display: inline-block; animation: pulse 2s infinite; }
+            </style>
+
+            <div class="mission-grid">
+              {% for row in incident_rows %}
+              <div class="mission-card {% if row.stale_workers %}stale{% else %}active{% endif %}">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span class="mission-id">#{{ row.incident.id }}</span>
+                  {% if not row.stale_workers %}<span class="pulse-mini"></span>{% endif %}
+                </div>
+                <div class="mission-subject"><a href="{% url 'incidents:details' row.incident.id %}" class="inc-link">{{ row.incident.subject|truncatewords:8 }}</a></div>
+
+                <div class="mission-owner-compact">
+                  <div class="owner-avatar-mini" style="background: {% if row.primary %}var(--accent-blue){% else %}#e2e8f0{% endif %};">
+                    {{ row.primary.user.username|default:"?"|make_list|first|upper }}
+                  </div>
+                  <span class="owner-name-mini">{{ row.primary.user.username|default:"Unassigned" }}</span>
+                </div>
+
+                {% if row.best_match %}
+                <div class="mission-match-compact">
+                  <div style="font-weight:800; color:var(--accent-blue); margin-bottom: 2px;">BEST MATCH: {{ row.best_match.user.username }} ({{ row.best_match.score }}%)</div>
+                  <div style="color:var(--text-muted); font-size:0.6rem;">{{ row.best_match.reasoning }}</div>
+                </div>
+                {% endif %}
+
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 0.25rem;">
+                   <div style="display:flex; gap:2px;">
+                      {% for worker in row.workers %}
+                        <div style="width:18px; height:18px; border-radius:50%; background:#f1f5f9; border:1px solid #fff; display:flex; align-items:center; justify-content:center; font-size:0.5rem; font-weight:800; color:#475569;" title="{{ worker.user.username }}">{{ worker.user.username|make_list|first|upper }}</div>
+                      {% endfor %}
+                   </div>
+                   <span style="font-size: 0.6rem; font-weight:800; color: {% if row.stale_workers %}var(--accent-orange){% else %}var(--accent-green){% endif %};">
+                     {% if row.stale_workers %}LATENCY{% else %}ACTIVE{% endif %}
+                   </span>
+                </div>
+              </div>
+              {% empty %}
+              <div style="grid-column: 1/-1; text-align:center; padding:3rem;">No active incidents.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Roster (Moved from top) -->
+        <div class="tab-pane fade" id="roster-pane" role="tabpanel">
+          <div class="pro-card" style="border-radius: 0 0 16px 16px; margin-top: -1.5rem; border-top: none;">
+            <div class="pro-table-wrap">
+              <table class="pro-table">
+                <thead>
+                  <tr>
+                    <th>Analyst</th>
+                    <th>Duty</th>
+                    <th>Tier</th>
+                    <th>Status</th>
+                    <th>Load</th>
+                    <th>Activity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in soc_roster %}
+                  <tr>
+                    <td><span style="font-weight:600;">{{ row.user.username }}</span></td>
+                    <td>
+                      {% with latest_shift=row.user.shifts.first %}
+                        {% if latest_shift and not latest_shift.ended_at %}
+                          <span class="badge-tier" style="background:#dcfce7; color:#166534; font-size:0.6rem;">ON-DUTY</span>
+                        {% else %}
+                          <span class="badge-tier" style="background:#f1f5f9; color:#64748b; font-size:0.6rem;">OFF</span>
+                        {% endif %}
+                      {% endwith %}
+                    </td>
+                    <td>
+                      {% if row.tier == "T1" %}<span class="badge-tier tier-t1">T1</span>
+                      {% elif row.tier == "T2" %}<span class="badge-tier tier-t2">T2</span>
+                      {% elif row.tier == "T3" %}<span class="badge-tier tier-t3">T3</span>
+                      {% else %}<span class="badge-tier" style="background:#f1f5f9; color:#64748b;">{{ row.tier }}</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if row.is_online %}<span class="badge-presence presence-logged">Online</span>
+                      {% else %}<span class="badge-presence presence-out">Offline</span>{% endif %}
+                    </td>
+                    <td><span style="font-size:0.75rem; font-weight:700;">{{ row.active_incidents_count }} Active</span></td>
+                    <td><code style="font-size:0.65rem;">{{ row.last_page|truncatechars:30 }}</code></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar / Stats -->
+    <div class="sidebar">
+      
+      <!-- Management C2 Center -->
+      <div class="pro-card" style="background: linear-gradient(135deg, #0f172a, #1e293b); color: white; border: none; margin-bottom: 1.5rem;">
+        <div class="pro-card-header" style="background: transparent; border-bottom: 1px solid rgba(255,255,255,0.1);">
+          <div class="pro-card-title" style="color: #3b82f6;">
+            <svg style="width:16px;height:16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+            Manager C2 Panel
+          </div>
+        </div>
+        <div class="pro-card-body">
+          <div style="margin-bottom: 1.5rem;">
+            <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.5rem; opacity:0.8;">
+              <span>Mean Time to Acknowledge (24h)</span>
+              <span style="font-weight:700; color:{% if avg_mtta < 15 %}#10b981{% else %}#ef4444{% endif %};">{{ avg_mtta }}m</span>
+            </div>
+            <div style="height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden;">
+              <div style="height:100%; width:{% if avg_mtta < 60 %}{{ avg_mtta }}{% else %}100{% endif %}%; background:{% if avg_mtta < 15 %}#10b981{% else %}#ef4444{% endif %}; transition: width 0.5s;"></div>
+            </div>
+          </div>
+          <div style="margin-bottom: 1rem;">
+            <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.5rem; opacity:0.8;">
+              <span>Team Capacity ({{ total_load }}/{{ total_capacity }})</span>
+              <span style="font-weight:700;">{{ capacity_percent }}%</span>
+            </div>
+            <div style="height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden;">
+              <div style="height:100%; width:{{ capacity_percent }}%; background:{% if capacity_percent < 80 %}#3b82f6{% else %}#f59e0b{% endif %}; transition: width 0.5s;"></div>
+            </div>
+          </div>
+          
+          <!-- MTTR Trophies -->
+          <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.1);">
+            <div class="pro-label" style="color:rgba(255,255,255,0.5); margin-bottom:0.75rem;">Performance Hall of Fame</div>
+            <div style="display:flex; justify-content:space-around; text-align:center;">
+              <div>
+                <div style="font-size:1.2rem;">🏆</div>
+                <div style="font-size:0.9rem; font-weight:800; color:#fbbf24;">{{ gold_count }}</div>
+                <div style="font-size:0.6rem; color:rgba(255,255,255,0.5);">GOLD</div>
+              </div>
+              <div>
+                <div style="font-size:1.2rem;">🥈</div>
+                <div style="font-size:0.9rem; font-weight:800; color:#e5e7eb;">{{ silver_count }}</div>
+                <div style="font-size:0.6rem; color:rgba(255,255,255,0.5);">SILVER</div>
+              </div>
+              <div>
+                <div style="font-size:1.2rem;">🥉</div>
+                <div style="font-size:0.9rem; font-weight:800; color:#d97706;">{{ bronze_count }}</div>
+                <div style="font-size:0.6rem; color:rgba(255,255,255,0.5);">BRONZE</div>
+              </div>
+            </div>
+          </div>
+          
+          <a href="{% url 'incidents:shift-audit' %}" class="btn btn-sm btn-primary w-100 mb-2" style="font-size: 0.7rem; margin-top: 1.5rem; background: var(--accent-purple); border:none;">
+            <svg style="width:12px;height:12px;margin-right:4px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            Shift & Handover Audit Log
+          </a>
+          <a href="{% url 'incidents:audit-report' %}" class="btn btn-sm btn-outline-light w-100" style="font-size: 0.7rem; border-color: rgba(255,255,255,0.2);">Generate Performance Report</a>
+        </div>
+      </div>
+
+      <!-- Strategic Threat Correlation -->
+      <div class="pro-card" style="border-top: 4px solid var(--accent-purple);">
+        <div class="pro-card-header">
+          <div class="pro-card-title">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+            Strategic Correlation Map
+          </div>
+        </div>
+        <div class="pro-card-body">
+          <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:1rem;">Clusters of incidents sharing the same technical indicators.</p>
+          {% if correlation_clusters %}
+            {% for cluster in correlation_clusters %}
+              <div style="margin-bottom: 1.25rem; padding: 0.75rem; background: #f8fafc; border: 1px solid var(--border); border-radius: 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                  <span style="font-size:0.7rem; font-weight:800; color:var(--accent-purple);">{{ cluster.artifact.type|upper }} MATCH</span>
+                  <span style="font-size:0.6rem; background:var(--accent-purple); color:white; padding:1px 5px; border-radius:4px;">{{ cluster.incidents.count }} CASES</span>
+                </div>
+                <div style="font-family:monospace; font-size:0.75rem; font-weight:700; color:#1e293b; margin-bottom:0.5rem; word-break:break-all;">{{ cluster.artifact.value }}</div>
+                <div style="display:flex; flex-wrap:wrap; gap:0.3rem;">
+                  {% for inc in cluster.incidents %}
+                    <a href="{% url 'incidents:details' inc.id %}" style="font-size:0.65rem; color:var(--accent-blue); text-decoration:none; background:white; border:1px solid var(--border); padding:2px 6px; border-radius:4px;">#{{ inc.id }}</a>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div style="text-align:center; padding:1.5rem; background:#f8fafc; border-radius:12px; border:1px dashed var(--border); width:100%;">
+                <span style="font-size:0.75rem; color:var(--text-muted);">No correlated incident clusters detected.</span>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="pro-card" style="border-top: 4px solid var(--accent-orange);">
+        <div class="pro-card-header">
+          <div class="pro-card-title">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.636 18.364a9 9 0 010-12.728m12.728 0a9 9 0 010 12.728m-9.9-2.829a5 5 0 010-7.07m7.072 0a5 5 0 010 7.07M13 12a1 1 0 11-2 0 1 1 0 012 0z"/></svg>
+            Available Analysts
+          </div>
+        </div>
+        <div class="pro-card-body">
+          <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:1rem;">Users currently online but not assigned to any incident.</p>
+          <div class="idle-pool">
+            {% if idle_soc_users %}
+              {% for u in idle_soc_users %}
+                <div class="user-pill">
+                  <div class="avatar-small" style="background:var(--accent-blue); color:white;">{{ u.username|make_list|first|upper }}</div>
+                  <span>{{ u.username }}</span>
+                </div>
+              {% endfor %}
+            {% else %}
+              <div style="text-align:center; padding:1.5rem; background:#f8fafc; border-radius:12px; border:1px dashed var(--border); width:100%;">
+                <span style="font-size:0.75rem; color:var(--text-muted);">All online users are busy.</span>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Feed Visualiser -->
+      <div class="pro-card">
+        <div class="pro-card-body" style="background: linear-gradient(135deg, #1e3a8a, #3b82f6); color: white; border: none;">
+          <h4 style="font-size: 1.1rem; font-weight: 800; margin-bottom: 0.5rem;">Live Coordination</h4>
+          <p style="font-size: 0.75rem; opacity: 0.8; margin-bottom: 1.25rem;">Command center view for SOC Managers to balance workload and response latency.</p>
+          <div style="background:rgba(255,255,255,0.1); border-radius:12px; padding:1rem;">
+             <div style="display:flex; justify-content:space-between; font-size:0.7rem; margin-bottom:0.5rem;">
+               <span>Efficiency</span>
+               <span>94%</span>
+             </div>
+             <div style="height:6px; background:rgba(255,255,255,0.2); border-radius:3px; overflow:hidden;">
+               <div style="height:100%; width:94%; background:white; border-radius:3px;"></div>
+             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

@@ -4,7 +4,7 @@
 {% load static %}
 
 {% block custom_js %}
-<script src="{% static "custom_js/incident_display.js" %}"></script>
+<script src="{% static 'custom_js/incident_display_pro.js' %}"></script>
 
 {% plugin_point "dashboard_static" %}
 {% endblock %}
@@ -14,10 +14,11 @@
 
 <div class="card mb-3">
 	<div class="card-body">
-		<h4><i class="bi bi-stars"></i>{%  trans "Starred Incidents" %}</h4>
-		<div id="starred_incidents" class="incident_display" data-url="/api/incidents?is_starred=true{% for s in final_status %}&status__not={{ s.name }}{% endfor %}&ordering=-date">
-		    {%  trans "Loading ..." %}
-		    <div class="nothing_to_show d-none">{% trans "No incidents to show." %}</div>
+		<h4><i class="bi bi-stars"></i>{% trans "Starred Incidents" %}</h4>
+		<div id="starred_incidents" class="incident_display"
+			data-url="/api/incidents?is_starred=true{% for s in final_status %}&status__not={{ s.name }}{% endfor %}&ordering=-date">
+			{% trans "Loading ..." %}
+			<div class="nothing_to_show d-none">{% trans "No incidents to show." %}</div>
 		</div>
 	</div>
 
@@ -31,12 +32,14 @@
 				{% for s in status %}
 				{% if s.flag != "final" %}
 				<li class="nav-item">
-					<button class="nav-link{% if s.flag == "initial" %} active{% endif %}" data-bs-target="#tab_status_{{ s.id }}" data-bs-toggle="tab">{% trans s.name %}</button>
+					<button class="nav-link{% if s.flag == " initial" %} active{% endif %}"
+						data-bs-target="#tab_status_{{ s.id }}" data-bs-toggle="tab">{% trans s.name %}</button>
 				</li>
 				{% endif %}
 				{% endfor %}
 				<li class="nav-item">
-					<button class="nav-link" data-bs-target="#tab_status_old" data-bs-toggle="tab">{% trans "Old" %}</button>
+					<button class="nav-link" data-bs-target="#tab_status_old" data-bs-toggle="tab">{% trans "Old"
+						%}</button>
 				</li>
 				{% plugin_point "dashboard_tab" %}
 			</ul>
@@ -45,15 +48,18 @@
 			<div class="tab-content tabs">
 				{% for s in status %}
 				{% if s.flag != "final" %}
-				<div class="tab-pane{% if s.flag == "initial" %} active{% endif %} incident_display table-responsive" id="tab_status_{{ s.id }}" data-url="/api/incidents?status={{ s.name }}&ordering=-date&page_size=20">
-					{%  trans "Loading ..." %}
+				<div class="tab-pane{% if s.flag == " initial" %} active{% endif %} incident_display table-responsive"
+					id="tab_status_{{ s.id }}"
+					data-url="/api/incidents?status={{ s.name }}&ordering=-date&page_size=20">
+					{% trans "Loading ..." %}
 					<div class="nothing_to_show d-none">{% trans "No incidents to show." %}</div>
 				</div>
 				{% endif %}
 				{% endfor %}
 
-				<div class="tab-pane incident_display table-responsive" id="tab_status_old" data-url="/api/incidents?status={{ initial_status.name }}&ordering=last_comment_date&page_size=20">
-					{%  trans "Loading ..." %}
+				<div class="tab-pane incident_display table-responsive" id="tab_status_old"
+					data-url="/api/incidents?status={{ initial_status.name }}&ordering=last_comment_date&page_size=20">
+					{% trans "Loading ..." %}
 					<div class="nothing_to_show d-none">{% trans "No incidents to show." %}</div>
 				</div>
 				{% plugin_point "dashboard_tab_content" %}

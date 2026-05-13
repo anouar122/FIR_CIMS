@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}SOC Security Audit Report{% endblock %}
+
+{% block extra_head %}
+<style>
+  :root {
+    --report-bg: #fdfdfd;
+    --report-border: #d1d5db;
+    --report-text: #111827;
+    --report-blue: #1d4ed8;
+    --report-gray: #4b5563;
+  }
+  body { background: #eee !important; font-family: 'Times New Roman', serif; }
+  .report-container { 
+    background: var(--report-bg); 
+    width: 210mm; 
+    min-height: 297mm; 
+    padding: 2.5cm; 
+    margin: 2rem auto; 
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1); 
+    color: var(--report-text);
+    position: relative;
+    border: 1px solid var(--report-border);
+  }
+  .report-header { border-bottom: 2px solid var(--report-blue); padding-bottom: 1rem; margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: flex-end; }
+  .report-title { font-size: 2.2rem; font-weight: 800; color: var(--report-blue); text-transform: uppercase; margin: 0; }
+  .report-meta { font-size: 0.9rem; color: var(--report-gray); text-align: right; }
+  
+  .section-title { font-size: 1.25rem; font-weight: 700; border-bottom: 1px solid var(--report-border); padding-bottom: 0.5rem; margin: 2rem 0 1rem 0; text-transform: uppercase; color: var(--report-blue); }
+  
+  .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 2rem; }
+  .stat-box { border: 1px solid var(--report-border); padding: 1rem; text-align: center; }
+  .stat-value { font-size: 1.5rem; font-weight: 800; display: block; color: var(--report-blue); }
+  .stat-label { font-size: 0.75rem; text-transform: uppercase; color: var(--report-gray); }
+
+  .audit-table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.85rem; }
+  .audit-table th { background: #f3f4f6; border: 1px solid var(--report-border); padding: 0.5rem; text-align: left; }
+  .audit-table td { border: 1px solid var(--report-border); padding: 0.5rem; }
+  
+  .badge-gold { color: #854d0e; font-weight: 800; }
+  .badge-violation { color: #991b1b; font-weight: 800; }
+
+  @media print {
+    body { background: white !important; }
+    .report-container { margin: 0; box-shadow: none; width: 100%; border: none; }
+    .btn-print { display: none; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="text-align: center; margin-top: 1rem;">
+    <button onclick="window.print()" class="btn btn-dark btn-print">🖨️ Download as PDF</button>
+</div>
+
+<div class="report-container">
+  <div class="report-header">
+    <div>
+      <h1 class="report-title">Audit Report</h1>
+      <div style="font-size: 0.9rem; font-weight: 600;">SOC Operations & Compliance Summary</div>
+    </div>
+    <div class="report-meta">
+      <div>Report ID: #AUD-{{ generated_at|date:"YmdHis" }}</div>
+      <div>Generated: {{ generated_at|date:"Y-m-d H:i" }}</div>
+      <div>Period: Last {{ days }} Days</div>
+    </div>
+  </div>
+
+  <div class="section-title">1. Executive Summary</div>
+  <p style="font-size: 0.95rem; line-height: 1.5;">
+    This report summarizes the security operations and system modifications captured within the internal audit trail. 
+    During the specified period of {{ days }} days, the SOC team recorded a total of <strong>{{ total_actions }}</strong> auditable actions performed by <strong>{{ users_involved }}</strong> authorized personnel.
+  </p>
+
+  <div class="summary-grid">
+    <div class="stat-box">
+      <span class="stat-value">{{ total_actions }}</span>
+      <span class="stat-label">Total Actions</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-value">{{ users_involved }}</span>
+      <span class="stat-label">Active Users</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-value badge-gold">{{ gold_count }}</span>
+      <span class="stat-label">Gold MTTR</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-value badge-violation">{{ violations }}</span>
+      <span class="stat-label">SLA Violations</span>
+    </div>
+  </div>
+
+  <div class="section-title">2. Activity Distribution</div>
+  <table class="audit-table">
+    <thead>
+      <tr>
+        <th>Operation Category</th>
+        <th>Recorded Events</th>
+        <th>Operational Weight</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for cat, val in action_stats.items %}
+      <tr>
+        <td>{{ cat }}</td>
+        <td>{{ val }}</td>
+        <td>{{ val|divisibleby:total_actions }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="section-title">3. Detailed Operational Log (Top 25)</div>
+  <table class="audit-table">
+    <thead>
+      <tr>
+        <th>Timestamp</th>
+        <th>Identity</th>
+        <th>Action Performed</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in logs|slice:":25" %}
+      <tr>
+        <td>{{ log.when|date:"Y-m-d H:i" }}</td>
+        <td><strong>{{ log.who.username }}</strong></td>
+        <td>{{ log.what }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="section-title">4. Auditor Certification</div>
+  <div style="margin-top: 3rem; display: flex; justify-content: space-between;">
+    <div style="width: 250px; border-top: 1px solid black; text-align: center; font-size: 0.8rem; padding-top: 0.5rem;">
+      SOC Manager Signature
+    </div>
+    <div style="width: 250px; border-top: 1px solid black; text-align: center; font-size: 0.8rem; padding-top: 0.5rem;">
+      Compliance Officer Signature
+    </div>
+  </div>
+
+  <div style="position: absolute; bottom: 1cm; left: 2.5cm; right: 2.5cm; font-size: 0.7rem; color: #999; border-top: 1px solid #eee; padding-top: 0.5rem;">
+    CONFIDENTIAL - SOC INTERNAL USE ONLY. DO NOT DISTRIBUTE.
+  </div>
+</div>
+{% endblock %}

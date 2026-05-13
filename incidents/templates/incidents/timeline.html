@@ -1,208 +1,223 @@
 {% extends "base.html" %}
 {% load static %}
-
-{% block title %}Timeline - Incident #{{ incident.id }}{% endblock %}
+{% block title %}Incident Timeline — #{{ incident.id }}{% endblock %}
 
 {% block extra_head %}
-<link href="https://unpkg.com/vis-timeline@7.7.3/styles/vis-timeline-graph2d.min.css" rel="stylesheet" type="text/css" />
-<script src="https://unpkg.com/vis-timeline@7.7.3/standalone/umd/vis-timeline-graph2d.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-    .vis-item.detection { background-color: #007bff; border-color: #0056b3; color: white; }
-    .vis-item.investigation { background-color: #ffc107; border-color: #e0a800; }
-    .vis-item.containment { background-color: #fd7e14; border-color: #dc6502; color: white; }
-    .vis-item.eradication { background-color: #dc3545; border-color: #bd2130; color: white; }
-    .vis-item.recovery { background-color: #28a745; border-color: #1e7e34; color: white; }
-    .vis-item.evidence_added { background-color: #6f42c1; border-color: #59359a; color: white; }
-    .vis-item.note { background-color: #6c757d; border-color: #545b62; color: white; }
+:root {
+  --bg-deep: #f8fafc;
+  --bg-card: #ffffff;
+  --border: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-muted: #64748b;
+}
+body { background: var(--bg-deep) !important; font-family: 'Inter', sans-serif !important; color: var(--text-primary) !important; }
+.tl-page { min-height: 100vh; padding: 2rem; background: var(--bg-deep); }
+
+/* Breadcrumb */
+.tl-breadcrumb { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 2rem; font-size: 0.8rem; color: var(--text-muted); }
+.tl-breadcrumb a { color: var(--text-muted); text-decoration: none; transition: color 0.15s; }
+.tl-breadcrumb a:hover { color: #60a5fa; }
+.tl-breadcrumb .sep { opacity: 0.4; }
+.tl-breadcrumb .current { color: var(--text-primary); }
+
+/* Header Card */
+.incident-header-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 1.75rem; margin-bottom: 1.75rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; box-shadow: 0 1px 6px rgba(0,0,0,0.06); }
+.inc-badge { width: 52px; height: 52px; border-radius: 14px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.inc-badge svg { width: 26px; height: 26px; stroke: white; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.inc-title { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.25rem; color: #0f172a; }
+.inc-meta { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.inc-meta-item { font-size: 0.78rem; color: var(--text-muted); }
+.inc-meta-item strong { color: #94a3b8; font-weight: 600; }
+.inc-actions { display: flex; gap: 0.75rem; flex-shrink: 0; }
+.btn-act { padding: 0.5rem 1.1rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; border: none; transition: all 0.2s; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; }
+.btn-act-ghost { background: #f1f5f9; color: #475569; border: 1px solid var(--border); }
+.btn-act-ghost:hover { background: #e2e8f0; color: #1e293b; }
+.btn-act-primary { background: linear-gradient(135deg, #3b82f6, #6366f1); color: white; }
+.btn-act-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 18px rgba(99,102,241,0.4); }
+
+/* Filter Bar */
+.filter-bar { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.5rem; margin-bottom: 1.75rem; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
+.filter-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 0.5rem; }
+.filter-btn { padding: 0.35rem 0.9rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--border); background: transparent; color: var(--text-muted); cursor: pointer; transition: all 0.2s; }
+.filter-btn:hover, .filter-btn.active { border-color: var(--fb-color, #3b82f6); color: var(--fb-color, #3b82f6); background: rgba(59,130,246,0.08); }
+
+/* Stats row */
+.tl-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.75rem; }
+.tl-stat { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
+.tl-stat-val { font-size: 1.5rem; font-weight: 700; background: linear-gradient(135deg, #1e3a8a, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.tl-stat-lbl { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 0.2rem; }
+
+/* Timeline */
+.tl-container { position: relative; padding-left: 2.5rem; }
+.tl-container::before { content:''; position:absolute; left:0.65rem; top:0; bottom:0; width:2px; background: linear-gradient(to bottom, #3b82f6, #8b5cf6 50%, rgba(139,92,246,0.1)); border-radius: 2px; }
+.tl-item { position: relative; margin-bottom: 1.5rem; animation: fadeSlide 0.4s ease both; }
+.tl-item:nth-child(1){animation-delay:.05s} .tl-item:nth-child(2){animation-delay:.1s} .tl-item:nth-child(3){animation-delay:.15s} .tl-item:nth-child(4){animation-delay:.2s} .tl-item:nth-child(5){animation-delay:.25s} .tl-item:nth-child(n+6){animation-delay:.3s}
+@keyframes fadeSlide { from{opacity:0;transform:translateX(-12px)} to{opacity:1;transform:translateX(0)} }
+.tl-dot { position: absolute; left: -2.15rem; top: 1.1rem; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--bg-deep); box-shadow: 0 0 0 3px var(--dot-color, #3b82f6), 0 0 12px var(--dot-color, #3b82f6); background: var(--dot-color, #3b82f6); z-index: 1; }
+.tl-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 1.1rem 1.4rem; transition: all 0.2s; border-left: 3px solid var(--dot-color, #3b82f6); box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
+.tl-card:hover { background: #f8fafc; transform: translateX(4px); box-shadow: 0 4px 14px rgba(0,0,0,0.08); }
+.tl-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+.tl-card-title { font-size: 0.9rem; font-weight: 600; color: #0f172a; }
+.tl-card-time { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; margin-top: 0.15rem; }
+.tl-card-desc { font-size: 0.82rem; color: #475569; line-height: 1.6; }
+.tl-type-badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 6px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; background: rgba(59,130,246,0.12); color: #60a5fa; border: 1px solid rgba(59,130,246,0.2); margin-bottom: 0.5rem; }
+.tl-by { font-size: 0.72rem; color: #94a3b8; margin-top: 0.5rem; }
+.tl-by span { color: #475569; font-weight: 500; }
+
+/* Empty state */
+.tl-empty { text-align: center; padding: 5rem 2rem; }
+.tl-empty-icon { width: 72px; height: 72px; background: #f1f5f9; border: 1px solid var(--border); border-radius: 20px; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.25rem; }
+.tl-empty-icon svg { width: 36px; height: 36px; stroke: #94a3b8; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tl-empty h3 { font-size: 1rem; font-weight: 600; color: #475569; margin: 0 0 0.4rem; }
+.tl-empty p { color: var(--text-muted); font-size: 0.85rem; }
+
+/* Type colors */
+.type-detection { --dot-color: #3b82f6; }
+.type-investigation { --dot-color: #f59e0b; }
+.type-containment { --dot-color: #f97316; }
+.type-eradication { --dot-color: #ef4444; }
+.type-recovery { --dot-color: #10b981; }
+.type-evidence_added { --dot-color: #8b5cf6; }
+.type-note { --dot-color: #64748b; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid mt-4">
-    
-    {# Breadcrumb #}
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
-            <li class="breadcrumb-item"><a href="/incidents/">Incidents</a></li>
-            <li class="breadcrumb-item"><a href="{% url 'incidents:details' incident.id %}">Incident #{{ incident.id }}</a></li>
-            <li class="breadcrumb-item active">Timeline</li>
-        </ol>
-    </nav>
+<div class="tl-page">
 
-    {# Incident Header #}
-    <div class="card mb-4 border-primary">
-        <div class="card-header bg-primary text-white">
-            <h4 class="mb-0">⏱️ Timeline - Incident #{{ incident.id }}: {{ incident.subject }}</h4>
-        </div>
-        <div class="card-body">
-            <div class="row">
-                <div class="col-md-6">
-                    <p><strong>Category:</strong> {{ incident.category }}</p>
-                    <p><strong>Status:</strong> {{ incident.status }}</p>
-                </div>
-                <div class="col-md-6">
-                    <p><strong>Opened:</strong> {{ incident.date|date:"Y-m-d H:i" }}</p>
-                    <p><strong>Total Events:</strong> {{ timeline_events.count }}</p>
-                </div>
-            </div>
-        </div>
-    </div>
+  <!-- Breadcrumb -->
+  <div class="tl-breadcrumb">
+    <a href="/">Dashboard</a><span class="sep">›</span>
+    <a href="/incidents/">Incidents</a><span class="sep">›</span>
+    <a href="{% url 'incidents:details' incident.id %}">Incident #{{ incident.id }}</a><span class="sep">›</span>
+    <span class="current">Timeline</span>
+  </div>
 
-    {# Filters #}
-    <div class="card mb-4">
-        <div class="card-body">
-            <h5>🔍 Filters</h5>
-            <div class="btn-group" role="group">
-                <button type="button" class="btn btn-sm btn-outline-primary" onclick="filterTimeline('all')">
-                    All Events ({{ timeline_events.count }})
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-primary" onclick="filterTimeline('detection')">
-                    🔵 Detection
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-warning" onclick="filterTimeline('investigation')">
-                    🟡 Investigation
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-danger" onclick="filterTimeline('containment')">
-                    🟠 Containment
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-success" onclick="filterTimeline('recovery')">
-                    🟢 Recovery
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="filterTimeline('evidence_added')">
-                    🟣 Evidence
-                </button>
-            </div>
-            
-            <div class="mt-3">
-                <button class="btn btn-success btn-sm" onclick="exportTimelinePDF()">
-                    📄 Export PDF
-                </button>
-                <button class="btn btn-info btn-sm" onclick="exportTimelineCSV()">
-                    📊 Export CSV
-                </button>
-            </div>
+  <!-- Incident Header -->
+  <div class="incident-header-card">
+    <div style="display:flex;align-items:center;gap:1.25rem;flex:1;min-width:0;">
+      <div class="inc-badge">
+        <svg viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </div>
+      <div style="min-width:0;">
+        <div class="inc-title">{{ incident.subject|truncatewords:12 }}</div>
+        <div class="inc-meta">
+          <div class="inc-meta-item"><strong>ID</strong> #{{ incident.id }}</div>
+          <div class="inc-meta-item"><strong>Category</strong> {{ incident.category }}</div>
+          <div class="inc-meta-item"><strong>Status</strong> {{ incident.status }}</div>
+          <div class="inc-meta-item"><strong>Opened</strong> {{ incident.date|date:"M d Y, H:i" }}</div>
         </div>
+      </div>
     </div>
+    <div class="inc-actions">
+      <a href="{% url 'incidents:details' incident.id %}" class="btn-act btn-act-ghost">
+        <svg style="width:14px;height:14px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+        Back
+      </a>
+      <button class="btn-act btn-act-ghost" onclick="exportCSV()">
+        <svg style="width:14px;height:14px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        CSV
+      </button>
+      <button class="btn-act btn-act-primary" onclick="window.print()">
+        <svg style="width:14px;height:14px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+        Print
+      </button>
+    </div>
+  </div>
 
-    {# Timeline Visualization #}
-    <div class="card shadow">
-        <div class="card-header bg-success text-white">
-            <h5 class="mb-0">📅 Interactive Timeline</h5>
-        </div>
-        <div class="card-body">
-            <div id="visualization" style="height: 400px; border: 1px solid #ddd;"></div>
-        </div>
+  <!-- Stats -->
+  <div class="tl-stats">
+    <div class="tl-stat">
+      <div class="tl-stat-val">{{ timeline_events|length }}</div>
+      <div class="tl-stat-lbl">Total Events</div>
     </div>
+    <div class="tl-stat">
+      <div class="tl-stat-val">{{ incident.date|date:"M d" }}</div>
+      <div class="tl-stat-lbl">Opened</div>
+    </div>
+    <div class="tl-stat">
+      <div class="tl-stat-val">{{ incident.status }}</div>
+      <div class="tl-stat-lbl">Current Status</div>
+    </div>
+    <div class="tl-stat">
+      <div class="tl-stat-val">{{ incident.severity|default:"—" }}</div>
+      <div class="tl-stat-lbl">Severity</div>
+    </div>
+  </div>
 
-    {# Event List #}
-    <div class="card mt-4">
-        <div class="card-header">
-            <h5 class="mb-0">📋 Event List</h5>
+  <!-- Filter Bar -->
+  <div class="filter-bar">
+    <span class="filter-label">Filter</span>
+    <button class="filter-btn active" style="--fb-color:#94a3b8" data-filter="all" onclick="filterEvents('all',this)">All</button>
+    <button class="filter-btn" style="--fb-color:#3b82f6" data-filter="detection" onclick="filterEvents('detection',this)">Detection</button>
+    <button class="filter-btn" style="--fb-color:#f59e0b" data-filter="investigation" onclick="filterEvents('investigation',this)">Investigation</button>
+    <button class="filter-btn" style="--fb-color:#f97316" data-filter="containment" onclick="filterEvents('containment',this)">Containment</button>
+    <button class="filter-btn" style="--fb-color:#ef4444" data-filter="eradication" onclick="filterEvents('eradication',this)">Eradication</button>
+    <button class="filter-btn" style="--fb-color:#10b981" data-filter="recovery" onclick="filterEvents('recovery',this)">Recovery</button>
+    <button class="filter-btn" style="--fb-color:#8b5cf6" data-filter="evidence_added" onclick="filterEvents('evidence_added',this)">Evidence</button>
+  </div>
+
+  <!-- Timeline -->
+  {% if timeline_events %}
+  <div class="tl-container" id="tlContainer">
+    {% for event in timeline_events %}
+    <div class="tl-item type-{{ event.event_type }}" data-type="{{ event.event_type }}">
+      <div class="tl-dot"></div>
+      <div class="tl-card">
+        <div class="tl-type-badge">{{ event.get_event_type_display }}</div>
+        <div class="tl-card-top">
+          <div class="tl-card-title">{{ event.title }}</div>
+          <div class="tl-card-time">{{ event.timestamp|date:"M d Y, H:i:s" }}</div>
         </div>
-        <div class="card-body">
-            {% if timeline_events %}
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Timestamp</th>
-                                <th>Type</th>
-                                <th>Title</th>
-                                <th>Description</th>
-                                <th>Created By</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for event in timeline_events %}
-                            <tr>
-                                <td>{{ event.timestamp|date:"Y-m-d H:i:s" }}</td>
-                                <td>
-                                    <span class="badge bg-secondary">{{ event.get_event_type_display }}</span>
-                                </td>
-                                <td><strong>{{ event.title }}</strong></td>
-                                <td>{{ event.description|truncatewords:15 }}</td>
-                                <td>{{ event.created_by.username|default:"System" }}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% else %}
-                <p class="text-muted">No timeline events yet.</p>
-            {% endif %}
-        </div>
+        {% if event.description %}
+        <div class="tl-card-desc">{{ event.description }}</div>
+        {% endif %}
+        <div class="tl-by">by <span>{{ event.created_by.username|default:"System" }}</span></div>
+      </div>
     </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="tl-empty">
+    <div class="tl-empty-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+    </div>
+    <h3>No timeline events yet</h3>
+    <p>Events will appear here as the incident progresses through the SOC workflow.</p>
+  </div>
+  {% endif %}
 
 </div>
 
 <script>
-// Prepare data for vis-timeline
-var items = new vis.DataSet([
-    {% for event in timeline_events %}
-    {
-        id: {{ event.id }},
-        content: '{{ event.title|escapejs }}',
-        start: '{{ event.timestamp|date:"Y-m-d H:i:s" }}',
-        type: 'box',
-        className: '{{ event.event_type }}',
-        title: '{{ event.description|escapejs }}'
-    }{% if not forloop.last %},{% endif %}
-    {% endfor %}
-]);
-
-// Configuration
-var options = {
-    width: '100%',
-    height: '400px',
-    margin: {
-        item: 20
-    },
-    orientation: 'top',
-    zoomMin: 1000 * 60 * 60,  // 1 hour
-    zoomMax: 1000 * 60 * 60 * 24 * 31 * 12  // 1 year
-};
-
-// Create timeline
-var container = document.getElementById('visualization');
-var timeline = new vis.Timeline(container, items, options);
-
-// Filter function
-function filterTimeline(type) {
-    if (type === 'all') {
-        items.forEach(function(item) {
-            items.update({id: item.id, className: item.className.split(' ')[0]});
-        });
+function filterEvents(type, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.tl-item').forEach(item => {
+    if (type === 'all' || item.dataset.type === type) {
+      item.style.display = '';
     } else {
-        items.forEach(function(item) {
-            var originalClass = item.className.split(' ')[0];
-            if (originalClass === type) {
-                items.update({id: item.id, className: originalClass});
-            } else {
-                items.update({id: item.id, className: originalClass + ' hidden'});
-            }
-        });
+      item.style.display = 'none';
     }
+  });
 }
 
-// Export to CSV
-function exportTimelineCSV() {
-    var csv = 'Timestamp,Type,Title,Description,Created By\n';
-    {% for event in timeline_events %}
-    csv += '"{{ event.timestamp|date:"Y-m-d H:i:s" }}","{{ event.get_event_type_display }}","{{ event.title|escapejs }}","{{ event.description|escapejs }}","{{ event.created_by.username|default:"System" }}"\n';
-    {% endfor %}
-    
-    var blob = new Blob([csv], { type: 'text/csv' });
-    var url = window.URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = 'timeline_incident_{{ incident.id }}.csv';
-    a.click();
-}
-
-// Export to PDF (basic version)
-function exportTimelinePDF() {
-    window.print();
+function exportCSV() {
+  const rows = [['Timestamp','Type','Title','Description','Author']];
+  {% for event in timeline_events %}
+  rows.push([
+    '{{ event.timestamp|date:"Y-m-d H:i:s" }}',
+    '{{ event.get_event_type_display|escapejs }}',
+    '{{ event.title|escapejs }}',
+    '{{ event.description|default:""|escapejs }}',
+    '{{ event.created_by.username|default:"System"|escapejs }}'
+  ]);
+  {% endfor %}
+  const csv = rows.map(r => r.map(v => '"' + v + '"').join(',')).join('\n');
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], {type:'text/csv'})), download: 'timeline_incident_{{ incident.id }}.csv' });
+  a.click();
 }
 </script>
 {% endblock %}

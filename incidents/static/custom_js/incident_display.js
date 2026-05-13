@@ -304,9 +304,9 @@ async function refresh_display(div) {
       const severityClass = String(incident.severity || "")
         .toLowerCase()
         .replace(/[^a-z0-9]/g, "");
-      const date = (incident.date || "").split("T")[0] || "";
+      const date = incident.date ? moment(incident.date).format("YYYY-MM-DD HH:mm:ss") : "";
       const last_comment_date = incident.last_comment_date
-        ? moment(incident.last_comment_date, "YYYY-MM-DDTHH:mm").fromNow()
+        ? moment(incident.last_comment_date).format("YYYY-MM-DD HH:mm:ss")
         : "";
 
       return {

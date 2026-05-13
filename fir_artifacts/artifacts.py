@@ -129,6 +129,10 @@ class AbstractArtifact:
             if artifact.correlation_count > 1:
                 self._correlated.append(artifact)
 
+    @property
+    def artifacts(self):
+        return self._artifacts
+
     def json(self, request):
         return self.display(request, correlated=False, json=True)
 

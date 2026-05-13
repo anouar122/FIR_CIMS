@@ -3,52 +3,94 @@
 {% load static %}
 {% load fir_plugins %}
 
+{% block extra_head %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #f8fafc;
+    --bg-card: #ffffff;
+    --border: #e2e8f0;
+    --accent-blue: #3b82f6;
+    --text-primary: #0f172a;
+    --text-muted: #64748b;
+  }
+  body { background: var(--bg-deep) !important; font-family: 'Inter', sans-serif !important; color: var(--text-primary) !important; }
+  .list-page { padding: 2rem; }
+  
+  .page-header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+  .page-title-wrap h1 { font-size: 1.75rem; font-weight: 800; background: linear-gradient(135deg, #1e3a8a, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin: 0; }
+  .page-title-wrap .subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem; }
+
+  /* Table Container */
+  .table-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,0.05); }
+  
+  /* Loading & Messages */
+  .loading-wrap { text-align: center; padding: 4rem 2rem; }
+  .spinner-custom { width: 32px; height: 32px; border: 3px solid #f1f5f9; border-top-color: var(--accent-blue); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .paginate-wrap { display: flex; justify-content: center; align-items: center; gap: 1.5rem; margin-top: 2rem; background: #fff; padding: 0.75rem; border-radius: 12px; border: 1px solid var(--border); width: fit-content; margin-left: auto; margin-right: auto; }
+  .paginate-link { font-size: 0.8rem; font-weight: 700; color: var(--accent-blue); text-decoration: none; display: flex; align-items: center; gap: 0.4rem; transition: all 0.2s; }
+  .paginate-link:hover { color: #1d4ed8; transform: translateY(-1px); }
+</style>
+{% endblock %}
+
 {% block custom_js %}
-<script src="{% static "custom_js/incident_display.js" %}"></script>
+<script src="{% static 'custom_js/incident_display_pro.js' %}"></script>
 {% endblock %}
-
-{% block header %}
-  {% if query_string %}
-    <h4 class="search-results">
-      <i class="bi bi-search"></i> {% trans "Search results for:" %} <em>{{ query_string }}</em>
-    </h4>
-  {% endif %}
-{% endblock %}
-
-
 
 {% block content %}
-{% include "events/table.html" %}
+<div class="list-page">
 
-<span id="pagination-template" class="step-links d-none">
-  <a class="paginate" href="${previous}">
-    <i class="bi bi-rewind"></i>
-    {% trans "previous" %}
-  </a>
-  <span class="current">
-    {% blocktrans %}(page ${current_page} of ${total_pages}){% endblocktrans %}
-  </span>
-  <a class="paginate" href="${next}">
-    {% trans "next" %}
-    <i class="bi bi-fast-forward"></i>
-  </a>
-</span>
-
-
-{% if query_string %}
-  <div id="all_incidents" class="incident_display" data-url="/api/incidents?{% if request.user.profile.hide_closed %}{% for s in final_status %}&status__not={{ s.name }}{% endfor %}{% endif %}">
-{% elif incident_view %}
-  <div id="all_incidents" class="incident_display" data-url="/api/incidents?is_incident=true{% if request.user.profile.hide_closed %}{% for s in final_status %}&status__not={{ s.name }}{% endfor %}{% endif %}">
-{% else %}
-  <div id="all_incidents" class="incident_display" data-url="/api/incidents?is_incident=false{% if request.user.profile.hide_closed %}{% for s in final_status %}&status__not={{ s.name }}{% endfor %}{% endif %}">
-{% endif %}
-  <div class="loading">{% trans "Loading ..." %}</div>
-  {% if incident_view %}
-    <p class="nothing_to_show d-none">{% trans "No incident found." %}</p>
-  {% else %}
-    <p class="nothing_to_show d-none">{% trans "No event found." %}</p>
-  {% endif %}
-  <p class="error_message"></p>
+  <div class="page-header-flex">
+    <div class="page-title-wrap">
+      {% if query_string %}
+        <h1>Search Intelligence</h1>
+        <div class="subtitle">Filtering for: <span style="color:var(--accent-blue); font-weight:700;">{{ query_string }}</span></div>
+      {% elif incident_view %}
+        <h1>Incident Repository</h1>
+        <div class="subtitle">Global view of all recorded security incidents</div>
+      {% else %}
+        <h1>Event Feed</h1>
+        <div class="subtitle">Raw security events and telemetry triage</div>
+      {% endif %}
+    </div>
+    <div class="header-actions">
+       <a href="/incidents/new/" class="btn btn-primary" style="background:linear-gradient(135deg, #3b82f6, #6366f1); border:none; padding: 0.6rem 1.25rem; border-radius:10px; font-weight:600; font-size:0.85rem;">+ Create New</a>
+    </div>
   </div>
+
+  <div class="table-card">
+    {% include "events/table.html" %}
+
+    <div id="all_incidents" class="incident_display" 
+         data-url="/api/incidents?{% if query_string %}q={{ query_string }}&{% endif %}{% if incident_view %}is_incident=true{% else %}is_incident=false{% endif %}{% if request.user.profile.hide_closed %}{% for s in final_status %}&status__not={{ s.name }}{% endfor %}{% endif %}">
+      <div class="loading-wrap">
+        <div class="spinner-custom"></div>
+        <div style="font-size:0.85rem; color:var(--text-muted); font-weight:500;">Accessing encrypted data lake...</div>
+      </div>
+      <p class="nothing_to_show d-none" style="text-align:center; padding:4rem; color:var(--text-muted);">
+         {% if incident_view %}No incidents found.{% else %}No events found.{% endif %}
+      </p>
+      <p class="error_message" style="color:var(--accent-red); text-align:center; padding:2rem;"></p>
+    </div>
+  </div>
+
+  <!-- Pagination Template -->
+  <span id="pagination-template" class="d-none">
+    <div class="paginate-wrap">
+      <a class="paginate paginate-link" href="${previous}">
+        <svg style="width:14px;height:14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+        PREVIOUS
+      </a>
+      <span style="font-size:0.75rem; font-weight:800; color:var(--text-muted); letter-spacing:0.05em;">PAGE ${current_page} / ${total_pages}</span>
+      <a class="paginate paginate-link" href="${next}">
+        NEXT
+        <svg style="width:14px;height:14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+      </a>
+    </div>
+  </span>
+
+</div>
 {% csrf_token %}
 {% endblock %}

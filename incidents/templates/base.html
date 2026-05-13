@@ -20,6 +20,18 @@
     {% block custom_js_top %}{% endblock %}
     {% block custom_css %}{% endblock%}
     {% block extra_head %}{% endblock %}
+    <style>
+      #notif-bell {
+        transition: transform 0.2s ease;
+      }
+      #notif-bell:hover {
+        transform: scale(1.1);
+        filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.5));
+      }
+      .notification-item:hover {
+        background-color: #f8fafc !important;
+      }
+    </style>
 
     <link rel="shortcut icon" href="{% static "img/favicon.png" %}">
   </head>
@@ -33,7 +45,7 @@
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-collapse" aria-controls="navbar-collapse" aria-expanded="false" aria-label="Toggle navigation">
               <span class="navbar-toggler-icon"></span>
             </button>
- 
+
           <div class="collapse navbar-collapse" id="navbar-collapse">
             <ul class="nav navbar-nav me-auto mb-2 mb-lg-0">
               {% if request.session.can_report_event %}
@@ -61,22 +73,83 @@
                 </div>
               </li>
               {% endif %}
+
               <li class="nav-item" id="dashboard-nav"><a class="nav-link" href="{% url "dashboard:main" %}">{% trans "Dashboard" %}</a></li>
               <li class="nav-item" id="incidents-nav"><a class="nav-link" href="{% url "incidents:index" %}">{% trans "Incidents"%}</a></li>
               <li class="nav-item" id="events-nav"><a class="nav-link" href="{% url "events:index" %}">{% trans "Events" %}</a></li>
-              
+              <li class="nav-item" id="coordination-nav"><a class="nav-link" href="{% url "incidents:coordination-dashboard" %}">{% trans "Coordination" %}</a></li>
+
               {# MASTER THESIS ENHANCEMENT - Analytics Dashboard Link #}
-              <li class="nav-item" id="analytics-nav"><a class="nav-link" href="{% url "incidents:analytics" %}">📊 {% trans "Analytics" %}</a></li>
-              {# MASTER THESIS - Audit Log Link #}
-                    {% if user.is_staff %}
-                    {# MASTER THESIS - User Guide / Help #}
-                  <li class="nav-item" id="help-nav"><a class="nav-link" href="{% url "incidents:user-guide" %}">📚 {% trans "Help" %}</a></li>
-                  <li class="nav-item" id="audit-nav"><a class="nav-link" href="{% url "incidents:audit-log" %}">📋 {% trans "Audit Log" %}</a></li>
-                      {% endif %}
+              <li class="nav-item" id="analytics-nav"><a class="nav-link" href="{% url "incidents:analytics" %}">{% trans "Analytics" %}</a></li>
+
+              <!-- SOC ALERTS BELL -->
+              <li class="nav-item dropdown me-2" id="soc-notifications-menu">
+                <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" data-bs-toggle="dropdown" id="notif-bell" style="color: #ffd700 !important; font-weight: bold;">
+                  <span class="bi bi-bell-fill me-1"></span>
+                  ALERTS
+                  {% if unread_notifications_count > 0 %}
+                  <span class="badge rounded-pill bg-danger ms-1" style="font-size:0.6rem;">{{ unread_notifications_count }}</span>
+                  {% endif %}
+                </a>
+                <ul class="dropdown-menu shadow" style="width:320px; max-height:450px; overflow-y:auto; border-radius:12px; padding:0; border:none;">
+                  <li class="dropdown-header d-flex justify-content-between align-items-center p-3 border-bottom bg-light">
+                    <span style="font-weight:800; color:#0f172a; font-size:0.75rem; letter-spacing:0.05em;">SOC ALERTS & HANDOFFS</span>
+                  </li>
+                  <div id="notif-list">
+                  {% for n in recent_notifications %}
+                  <li class="p-3 border-bottom {% if not n.is_read %}bg-light{% endif %} notification-item" style="cursor:pointer;" onclick="window.location.href='{{ n.link|default:'#' }}'">
+                    <div style="font-size:0.8rem; font-weight:700; color:#1e293b; margin-bottom:0.1rem;">{{ n.message }}</div>
+                    <div style="font-size:0.6rem; color:#64748b;">{{ n.created_at|timesince }} ago</div>
+                  </li>
+                  {% empty %}
+                  <li class="p-4 text-center text-muted" style="font-size:0.8rem;">No new alerts</li>
+                  {% endfor %}
+                  </div>
+                  <li class="text-center p-2 bg-light">
+                    <a href="{% url 'incidents:shift-audit' %}" style="font-size:0.7rem; font-weight:700; text-decoration:none; color:#3b82f6;">View Full Audit Log</a>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- QUICK SHIFT TOGGLE -->
+              <li class="nav-item d-flex align-items-center me-3">
+                {% with current_shift=request.user.shifts.first %}
+                  {% if current_shift and not current_shift.ended_at %}
+                    <form action="{% url 'incidents:end-shift' %}" method="post" class="m-0">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-outline-success" style="font-size: 0.65rem; padding: 2px 10px; border-radius: 20px; font-weight: 800; color: #4ade80; border-color: #4ade80;">
+                        <span class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></span> ON-DUTY
+                      </button>
+                    </form>
+                  {% else %}
+                    <form action="{% url 'incidents:start-shift' %}" method="post" class="m-0">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-sm btn-outline-secondary" style="font-size: 0.65rem; padding: 2px 10px; border-radius: 20px; font-weight: 800; color: #94a3b8; border-color: #475569;">
+                        START SHIFT
+                      </button>
+                    </form>
+                  {% endif %}
+                {% endwith %}
+              </li>
+
+              {# MASTER THESIS - Help visible for all users #}
+              <li class="nav-item" id="help-nav"><a class="nav-link" href="{% url "incidents:user-guide" %}">{% trans "Help" %}</a></li>
+
+              {# Audit Log visible for admin and SOC manager tiers #}
+              {% if user.is_staff %}
+              <li class="nav-item" id="audit-nav"><a class="nav-link" href="{% url "incidents:audit-log" %}">{% trans "Audit Log" %}</a></li>
+              {% else %}
+                {% for group in user.groups.all %}
+                  {% if group.name == "SOC_T3_Manager" or group.name == "SOC_Manager" %}
+              <li class="nav-item" id="audit-nav"><a class="nav-link" href="{% url "incidents:audit-log" %}">{% trans "Audit Log" %}</a></li>
+                  {% endif %}
+                {% endfor %}
+              {% endif %}
 
               {% plugin_point "base_navbar" %}
             </ul>
-            <ul class="nav navbar-nav order-last">
+
+            <ul class="nav navbar-nav order-last d-flex align-items-center">
               <li class="nav-item">
                 <div class="usergreet">
                   {% trans "Currently logged in as" %} <a href="{% url "user:profile" %}"><strong>{{ user }}</strong></a> [
@@ -88,7 +161,7 @@
                 </div>
               </li>
             </ul>
- 
+
               <div class="nav navbar-nav flex-grow-1 form-group d-inline" id="search-bar">
                 <div class="input-group">
                   <span class="input-group-text"><span class="bi bi-search"></span></span>
@@ -97,7 +170,7 @@
                   </form>
                 </div>
               </div>
- 
+
           </div>
         </div>
       </nav>
@@ -124,5 +197,21 @@
         FIR - Fast Incident Response - <a href="https://cert.societegenerale.com/">CERT Soci&eacute;t&eacute; G&eacute;n&eacute;rale {% now "Y"%}</a> &copy; bug reports go to <a href="https://github.com/certsocietegenerale/FIR" target="blank">the GitHub repository</a>
       </div>
     </footer>
+    {% if user.is_authenticated %}
+        {% include "incidents/chat_widget.html" %}
+        
+        <script>
+        function fetchNotifications() {
+            fetch("/incidents/chat/init/") // We can reuse or create a dedicated endpoint
+                .then(res => res.json())
+                .then(data => {
+                    // Check if notifications need update
+                    // For now we'll just reload the count if unread changes
+                });
+        }
+        // Notification Polling could be added here if needed, 
+        // but for now we'll rely on page refreshes or link a dedicated JSON endpoint.
+        </script>
+    {% endif %}
   </body>
 </html>

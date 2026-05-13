@@ -13,10 +13,11 @@ from django.core.exceptions import ValidationError
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.authtoken.models import Token
 from rest_framework.mixins import (
@@ -44,6 +45,9 @@ from fir_api.serializers import (
     ValidAttributeSerializer,
     SeveritySerializer,
     StatusSerializer,
+    IncidentEscalationLogSerializer,
+    IncidentAssignmentDecisionSerializer,
+    IncidentAutomationStateSerializer,
 )
 from fir_api.filters import (
     IncidentFilter,
@@ -74,7 +78,19 @@ from incidents.models import (
     ValidAttribute,
     SeverityChoice,
     IncidentStatus,
+    IncidentEscalationLog,
+    IncidentAssignmentDecision,
+    IncidentAutomationState,
+    TimelineEvent,
 )
+from incidents.integrations.wazuh.poller import run_wazuh_poll
+from incidents.services.assignment import assign_incident, rank_candidates
+from incidents.services.escalation import escalate_incident
+from incidents.services.lifecycle import validate_transition
+from incidents.services.wazuh_soar import WazuhSOAR
+
+import logging
+logger = logging.getLogger(__name__)
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -233,14 +249,23 @@ class IncidentViewSet(
             opened_by=opened_by,
             concerned_business_lines=concerned_business_lines,
         )
+        assign_incident(instance, triggered_by=self.request.user, automate=True)
         instance.refresh_main_business_lines()
         instance.done_creating()
 
     def perform_update(self, serializer):
         serializer.is_valid(raise_exception=True)
         self.check_object_permissions(self.request, serializer.instance)
+        current_incident = self.get_object()
+        proposed_status = serializer.validated_data.get("status")
+        if proposed_status and not validate_transition(current_incident.status, proposed_status):
+            raise ValidationError(
+                {
+                    "status": "Invalid lifecycle transition. Allowed flow is Open -> Assigned -> In Progress -> Escalated -> Resolved -> Closed."
+                }
+            )
         Comments.create_diff_comment(
-            self.get_object(), serializer.validated_data, self.request.user
+            current_incident, serializer.validated_data, self.request.user
         )
         if type(self.request.data).__name__ == "dict":
             bls = self.request.data.get("concerned_business_lines", [])
@@ -268,6 +293,25 @@ class IncidentViewSet(
         instance.refresh_main_business_lines()
         if "description" in serializer.validated_data:
             instance.refresh_artifacts(serializer.validated_data["description"])
+
+    @action(detail=True, methods=["POST"])
+    def validate_transition(self, request, pk=None):
+        incident = self.get_object()
+        to_status_name = request.data.get("to_status")
+        to_status = IncidentStatus.objects.filter(name__iexact=to_status_name).first()
+        if not to_status:
+            return Response(
+                {"valid": False, "message": f"Unknown status '{to_status_name}'"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        valid = validate_transition(incident.status, to_status)
+        return Response(
+            {
+                "valid": valid,
+                "from_status": incident.status.name,
+                "to_status": to_status.name,
+            }
+        )
 
 
 class CommentViewSet(viewsets.ModelViewSet):
@@ -313,12 +357,26 @@ class CommentViewSet(viewsets.ModelViewSet):
             for status in IncidentStatus.objects.all():
                 if serializer.validated_data["action"] == status.associated_action:
                     incident_object_old = deepcopy(incident_object)
+                    if not validate_transition(incident_object.status, status):
+                        raise ValidationError(
+                            {
+                                "status": "Invalid lifecycle transition for action-driven status change."
+                            }
+                        )
                     incident_object.status = status
                     incident_object.save()
                     Comments.create_diff_comment(
                         incident_object_old, incident_object, self.request.user
                     )
                     break
+        if serializer.validated_data["action"].name.lower() == "escalated":
+            escalate_incident(
+                incident=incident_object,
+                reason="Manual escalation via API comment action",
+                triggered_by=self.request.user,
+                sla_hours=0,
+                automate=False,
+            )
 
     def perform_update(self, serializer):
         self.check_object_permissions(self.request, serializer.instance.incident)
@@ -473,6 +531,240 @@ class StatusViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IsAdminUserOrReadOnly]
     filterset_class = StatusFilter
     filter_backends = [DjangoFilterBackend, OrderingFilter]
+
+
+class AssignmentViewSet(viewsets.GenericViewSet, ListModelMixin):
+    serializer_class = IncidentAssignmentDecisionSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return IncidentAssignmentDecision.objects.all()
+
+    @action(detail=False, methods=["POST"])
+    def recommend(self, request):
+        incident = get_object_or_404(Incident, pk=request.data.get("incident"))
+        ranked = rank_candidates(incident)
+        payload = [
+            {
+                "username": r["user"].username,
+                "score": r["score"],
+                "load": r["load"],
+                "capacity": r["capacity"],
+            }
+            for r in ranked[:5]
+        ]
+        return Response({"incident": incident.id, "recommendations": payload})
+
+    @action(detail=False, methods=["POST"])
+    def execute(self, request):
+        incident = get_object_or_404(Incident, pk=request.data.get("incident"))
+        result = assign_incident(incident, triggered_by=request.user, automate=False)
+        if not result:
+            return Response({"detail": "No available analyst"}, status=status.HTTP_409_CONFLICT)
+        return Response(
+            {
+                "incident": incident.id,
+                "assigned_to": result["user"].username,
+                "score": result["score"],
+            }
+        )
+
+
+class EscalationViewSet(viewsets.GenericViewSet, ListModelMixin):
+    serializer_class = IncidentEscalationLogSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return IncidentEscalationLog.objects.all()
+
+    @action(detail=False, methods=["POST"])
+    def execute(self, request):
+        incident = get_object_or_404(Incident, pk=request.data.get("incident"))
+        reason = request.data.get("reason", "Manual escalation via API")
+        to_tier = escalate_incident(
+            incident=incident,
+            reason=reason,
+            triggered_by=request.user,
+            automate=False,
+        )
+        return Response({"incident": incident.id, "escalated_to": to_tier})
+
+
+class AutomationStateViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = IncidentAutomationStateSerializer
+    permission_classes = [IsAuthenticated]
+    queryset = IncidentAutomationState.objects.all().order_by("source")
+
+    def get_permissions(self):
+        """
+        Allow unauthenticated access to the webhook endpoint.
+        """
+        if self.action == 'wazuh_webhook':
+            return [AllowAny()]
+        return super().get_permissions()
+
+    @action(detail=False, methods=["POST"])
+    def poll_wazuh(self, request):
+        result = run_wazuh_poll(limit=int(request.data.get("limit", 50)))
+        return Response(result)
+
+    @action(detail=False, methods=["POST"], permission_classes=[IsAuthenticated])
+    def execute_instruction(self, request):
+        incident_id = request.data.get("incident")
+        instruction = request.data.get("instruction", "")
+        if not incident_id:
+            return Response(
+                {"status": "error", "message": "Incident ID is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not instruction:
+            return Response(
+                {"status": "error", "message": "Instruction text is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        incident = get_object_or_404(Incident, pk=incident_id)
+        soar = WazuhSOAR()
+        action_key = soar.parse_instruction(instruction)
+
+        if not action_key:
+            return Response(
+                {
+                    "status": "error",
+                    "message": "Could not parse instruction. Please use 'EXECUTE: BLOCK_IP', 'EXECUTE: ISOLATE_HOST', or 'EXECUTE: KILL_PROCESS'.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        result = soar.execute_action(action_key, incident)
+
+        if result.get("status") == "success":
+            TimelineEvent.objects.create(
+                incident=incident,
+                event_type="containment",
+                title=f"Wazuh SOAR Instruction Executed: {action_key}",
+                description=f"Instruction '{instruction}' executed with response: {result.get('message')}",
+                timestamp=timezone.now(),
+            )
+
+        return Response(result)
+
+    @action(detail=False, methods=["POST"], permission_classes=[AllowAny])
+    def wazuh_webhook(self, request):
+        """
+        Receive Wazuh alerts via webhook (push mode).
+        Expects JSON payload with 'alerts' array or single alert object.
+        """
+        try:
+            data = request.data
+            alerts = data.get('alerts', [])
+            
+            # If native Wazuh webhook sends the alert directly as the JSON payload instead of wrapping it in an 'alerts' list
+            if not alerts and 'rule' in data:
+                alerts = [data]
+                
+            if not alerts:
+                return Response({"error": "No alerts provided. Ensure payload contains 'alerts' array or a 'rule' object."}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get or create a service user for webhook processing
+            service_user, _ = User.objects.get_or_create(
+                username='wazuh_webhook_service',
+                defaults={
+                    'email': 'webhook@fir.local',
+                    'first_name': 'Wazuh',
+                    'last_name': 'Webhook'
+                }
+            )
+            # Ensure crum current user is set so Log.log picks the service user
+            try:
+                from crum import set_current_user
+
+                set_current_user(service_user)
+            except Exception:
+                pass
+
+            created_count = 0
+            for alert in alerts:
+                # Use the same mapper as the poller
+                from incidents.integrations.wazuh.mapper import normalize_alert, resolve_reference_objects
+                normalized = normalize_alert(alert)
+                external_id = normalized["external_id"]
+
+                # Avoid duplicates (Disabled for better demo experience)
+                # if Incident.objects.filter(subject=normalized["subject"]).exists():
+                #     continue
+
+                category, severity, detection = resolve_reference_objects(normalized)
+                incident = Incident.objects.create(
+                    subject=normalized["subject"],
+                    description=normalized["description"],
+                    category=category,
+                    detection=detection,
+                    severity=severity,
+                    is_incident=normalized["is_incident"],
+                    opened_by=service_user,
+                    status=IncidentStatus.objects.filter(flag="initial").first(),
+                )
+                incident.refresh_artifacts()
+
+                # Automatic Intelligence Enrichment
+                from incidents.services.intel_hub import IntelligenceHub
+                hub = IntelligenceHub()
+                for artifact in incident.artifacts.all():
+                    hub.enrich_artifact(artifact)
+
+                # --- AI TRIAGE INTEGRATION ---
+                from incidents.services.llm_triage import LLMTriageService
+                llm = LLMTriageService()
+                ai_report = llm.generate_report(alert)
+                
+                # Append AI report to the beginning of the incident description
+                incident.description = f"{ai_report}\n\n---\n**Raw Wazuh Alert / Details:**\n{incident.description}"
+                incident.save()
+
+                assign_incident(incident, triggered_by=service_user, automate=True)
+                
+                # Auto-execute Playbook SOAR actions
+                if incident.category and hasattr(incident.category, 'playbook'):
+                    playbook = incident.category.playbook
+                    if playbook:
+                        from incidents.services.wazuh_soar import WazuhSOAR
+                        from incidents.models import PlaybookExecution
+                        from django.utils import timezone
+                        soar = WazuhSOAR()
+                        
+                        for step in playbook.steps.all():
+                            if step.action_key:
+                                result = soar.execute_action(step.action_key, incident)
+                                status_msg = result.get('status', 'unknown')
+                                notes = result.get('message', 'SOAR execution triggered automatically')
+                                
+                                PlaybookExecution.objects.update_or_create(
+                                    incident=incident,
+                                    step=step,
+                                    defaults={
+                                        "is_completed": True,
+                                        "completed_by": service_user,
+                                        "completed_at": timezone.now(),
+                                        "notes": f"Auto-remediation [{status_msg}]: {notes}"
+                                    }
+                                )
+
+                created_count += 1
+
+            return Response({"created": created_count, "total_received": len(alerts)})
+
+        except Exception as e:
+            logger.error(f"Wazuh webhook error: {e}")
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        finally:
+            # Clear current user
+            try:
+                from crum import set_current_user
+
+                set_current_user(None)
+            except Exception:
+                pass
 
 
 # Token Generation ===========================================================

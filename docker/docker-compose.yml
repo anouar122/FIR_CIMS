@@ -1,10 +1,14 @@
 networks:
   backend.fir:
+  wazuh_net:
+    external: true
+    name: single-node_default
 
 volumes:
   static-content:
   mariadb-data:
   uploads:
+  ollama-data:
 
 services:
   fir:
@@ -22,12 +26,16 @@ services:
     env_file:
       - fir.env
     networks:
-      backend.fir:
-    expose:
-      - 8000
+      - backend.fir
+      - wazuh_net
+    ports:
+      - "8000:8000"
     volumes:
       - uploads:/app/uploads
       - static-content:/var/www/static
+      - ../incidents/templates:/app/incidents/templates
+      - ../fir_api:/app/fir_api
+      - ../incidents/views.py:/app/incidents/views.py
 
   fir_db:
     image: mariadb
@@ -67,7 +75,8 @@ services:
     env_file:
       - fir.env
     networks:
-      backend.fir:
+      - backend.fir
+      - wazuh_net
     
   fir_celery_beat:
     image: fir:latest
@@ -82,7 +91,8 @@ services:
     env_file:
       - fir.env 
     networks:
-      backend.fir:
+      - backend.fir
+      - wazuh_net
 
   fir_web:
     image: nginx
@@ -102,5 +112,16 @@ services:
     image: mailhog/mailhog
     container_name: fir_fake_smtp
     hostname: fir_fake_smtp
+    networks:
+      backend.fir:
+
+  fir_ollama:
+    image: ollama/ollama:latest
+    container_name: fir_ollama
+    hostname: fir_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
     networks:
       backend.fir:

@@ -3,13 +3,14 @@ import datetime
 import logging
 
 from colorfield.fields import ColorField
-from django.db.models.signals import post_save, post_delete
+from django.db.models.signals import post_save, post_delete, pre_save
 from django.core.validators import RegexValidator
 from django.core.exceptions import ValidationError
 from django.dispatch import Signal, receiver
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils.translation import gettext_lazy as _
+from django.utils import timezone
 from django.conf import settings
 
 from treebeard.mp_tree import MP_Node
@@ -61,6 +62,22 @@ class Profile(models.Model):
         return "Profile for user '{}'".format(self.user)
 
 
+class UserPresence(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="presence"
+    )
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    last_page = models.CharField(max_length=255, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("user presence")
+        verbose_name_plural = _("user presence")
+
+    def __str__(self):
+        return f"Presence for {self.user}"
+
+
 # Audit trail ================================================================
 
 
@@ -84,6 +101,7 @@ class Log(models.Model):
         blank=True,
         db_constraint=False,
     )
+    content = models.TextField(null=True, blank=True)
     inst_type = None
 
     def __str__(self):
@@ -119,13 +137,16 @@ class Log(models.Model):
         logging.getLogger("FIR").info(str(self).split("] ", 1)[1])
 
     @staticmethod
-    def log(what, user, incident=None, comment=None, inst_type=None):
+    def log(what, user=None, incident=None, comment=None, inst_type=None, content=None):
         log = Log()
         log.what = what
+        if user is None:
+            user = get_current_user()
         log.who = user
         log.incident = incident
         log.comment = comment
         log.inst_type = inst_type
+        log.content = content
         log.save()
 
 
@@ -220,6 +241,41 @@ class IncidentCategory(models.Model):
 
     def __str__(self):
         return self.name
+
+
+# Playbooks (SOAR) ===========================================================
+
+class Playbook(models.Model):
+    name = models.CharField(max_length=100)
+    category = models.OneToOneField("IncidentCategory", on_delete=models.CASCADE, related_name="playbook")
+    description = models.TextField(blank=True)
+
+    def __str__(self):
+        return self.name
+
+class PlaybookStep(models.Model):
+    playbook = models.ForeignKey(Playbook, on_delete=models.CASCADE, related_name="steps")
+    order = models.IntegerField(default=0)
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    action_key = models.CharField(max_length=50, blank=True, null=True, help_text="Mapping to SOAR active response (e.g. isolate_host)")
+
+    class Meta:
+        ordering = ['order']
+
+    def __str__(self):
+        return f"{self.playbook.name} - Step {self.order}: {self.title}"
+
+class PlaybookExecution(models.Model):
+    incident = models.ForeignKey("Incident", on_delete=models.CASCADE, related_name="playbook_executions")
+    step = models.ForeignKey(PlaybookStep, on_delete=models.CASCADE)
+    is_completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    completed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        unique_together = ('incident', 'step')
 
 
 # Core models ================================================================
@@ -348,6 +404,9 @@ class EnhancedEvidence(models.Model):
         help_text="Evidence description"
     )
     
+    threat_score = models.IntegerField(default=0, help_text="Automated threat score (e.g. from VirusTotal)")
+    intel_context = models.JSONField(null=True, blank=True, help_text="Enrichment data payload")
+    
     # Chain of custody
     uploaded_by = models.ForeignKey(
         User,
@@ -430,11 +489,29 @@ class EnhancedEvidence(models.Model):
             # Log integrity failure
             if user:
                 Log.log(
-                    f"Evidence {self.filename} INTEGRITY CHECK FAILED!",
+                    f"🚨 CRITICAL: Evidence {self.filename} INTEGRITY CHECK FAILED!",
                     user,
                     incident=self.incident
                 )
-            return False
+        
+        # ============================================================================
+        # MASTER THESIS ENHANCEMENT - INTELLIGENT SOC ALERTING
+        # Send critical alert for integrity failure (ISO 27037:2012)
+        # ============================================================================
+        try:
+            from incidents.notifications import send_critical_alert
+            send_critical_alert(
+                alert_type='INTEGRITY_FAILURE',
+                incident=self.incident,
+                evidence=self,
+                expected_hash=self.file_hash,
+                current_hash=current_hash
+            )
+        except Exception as e:
+            import logging
+            logging.error(f"Failed to send integrity failure alert: {e}")
+        
+        return False
     
     def save(self, *args, **kwargs):
         """Auto-calculate hash on save"""
@@ -607,6 +684,22 @@ class Incident(FIRModel, models.Model):
     opened_by = models.ForeignKey(User, on_delete=models.CASCADE)
     confidentiality = models.IntegerField(choices=CONFIDENTIALITY_LEVEL, default="1")
     
+    # SLA & Performance Tracking
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    first_response_at = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    assignment_reasoning = models.TextField(blank=True, default="")
+    
+    # Performance Tiers
+    MTTR_TIERS = (
+        ('GOLD', 'Gold (< 4h)'),
+        ('SILVER', 'Silver (< 12h)'),
+        ('BRONZE', 'Bronze (< 24h)'),
+        ('VIOLATION', 'SLA Violation (> 24h)'),
+    )
+    mttr_tier = models.CharField(max_length=20, choices=MTTR_TIERS, null=True, blank=True)
+    sla_status = models.CharField(max_length=20, default='PENDING')
+    
     # ============================================================================
     # MASTER THESIS ENHANCEMENT - MITRE ATT&CK Mapping
     # Student: Anouar
@@ -735,6 +828,269 @@ class Comments(models.Model):
             )
 
 
+
+@receiver(post_save, sender=Comments)
+def update_incident_status_from_comment(sender, instance, created, **kwargs):
+    """Update incident status if the comment has a status-associated action"""
+    if created and instance.action:
+        status = IncidentStatus.objects.filter(associated_action=instance.action).first()
+        if status and instance.incident.status != status:
+            previous_status = instance.incident.status
+            instance.incident.status = status
+            instance.incident.save(update_fields=['status'])
+            
+            # Send signal for status change (useful for notifications)
+            try:
+                from incidents.signals import model_status_changed
+                model_status_changed.send(
+                    sender=Incident,
+                    instance=instance.incident,
+                    previous_status=previous_status,
+                )
+            except ImportError:
+                pass
+
+
+class IncidentCoordination(models.Model):
+    incident = models.ForeignKey(
+        "Incident", on_delete=models.CASCADE, related_name="coordination_entries"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="incident_work"
+    )
+    is_active = models.BooleanField(default=True)
+    is_primary = models.BooleanField(default=False)
+    claimed_at = models.DateTimeField(auto_now_add=True)
+    last_activity_at = models.DateTimeField(auto_now=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+    handoff_note = models.TextField(blank=True, default="")
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    assignment_reason = models.TextField(blank=True, default="")
+    assigned_by_automation = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("incident", "user")
+        verbose_name = _("incident coordination")
+        verbose_name_plural = _("incident coordination")
+
+    def __str__(self):
+        state = "active" if self.is_active else "inactive"
+        return f"{self.user} on incident {self.incident_id} ({state})"
+
+
+class IncidentTeamMessage(models.Model):
+    incident = models.ForeignKey(
+        "Incident", on_delete=models.CASCADE, related_name="team_messages"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="team_messages"
+    )
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        verbose_name = _("incident team message")
+        verbose_name_plural = _("incident team messages")
+
+    def __str__(self):
+        return f"Team message by {self.user} on incident {self.incident_id}"
+
+
+class IncidentHandoff(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_ACCEPTED = "accepted"
+    STATUS_REJECTED = "rejected"
+    STATUS_COMPLETED = "completed"
+    STATUS_CHOICES = (
+        (STATUS_PENDING, _("Pending")),
+        (STATUS_ACCEPTED, _("Accepted")),
+        (STATUS_REJECTED, _("Rejected")),
+        (STATUS_COMPLETED, _("Completed")),
+    )
+
+    incident = models.ForeignKey(
+        "Incident", on_delete=models.CASCADE, related_name="handoffs"
+    )
+    from_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="handoffs_sent"
+    )
+    to_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="handoffs_received"
+    )
+    note = models.TextField()
+    ai_summary = models.TextField(blank=True, default="", help_text="AI-generated summary of the incident status at handover")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        verbose_name = _("incident handoff")
+        verbose_name_plural = _("incident handoffs")
+
+    def __str__(self):
+        return f"Handoff #{self.pk} for incident {self.incident_id}"
+
+
+class AnalystShift(models.Model):
+    STATUS_ACTIVE = "active"
+    STATUS_AWAY = "away"
+    STATUS_OFF_DUTY = "off-duty"
+    STATUS_CHOICES = (
+        (STATUS_ACTIVE, "Active Duty"),
+        (STATUS_AWAY, "Away / Break"),
+        (STATUS_OFF_DUTY, "Off-Duty"),
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shifts"
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_OFF_DUTY)
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    handover_completed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("-started_at",)
+        verbose_name = _("analyst shift")
+        verbose_name_plural = _("analyst shifts")
+
+    def __str__(self):
+        return f"Shift for {self.user.username} ({self.status}) starting {self.started_at}"
+
+
+class AnalystProfile(models.Model):
+    TIER_T1 = "T1"
+    TIER_T2 = "T2"
+    TIER_T3 = "T3"
+    TIER_MANAGER = "MANAGER"
+    TIER_CHOICES = (
+        (TIER_T1, "Tier 1"),
+        (TIER_T2, "Tier 2"),
+        (TIER_T3, "Tier 3"),
+        (TIER_MANAGER, "SOC Manager"),
+    )
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="analyst_profile"
+    )
+    tier = models.CharField(max_length=20, choices=TIER_CHOICES, default=TIER_T1)
+    specialization_tags = models.CharField(max_length=255, blank=True, default="")
+    max_active_incidents = models.PositiveIntegerField(default=5) # Default workload limit
+    current_workload = models.PositiveIntegerField(default=0) # Tracks active assignments
+    is_available = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = _("analyst profile")
+        verbose_name_plural = _("analyst profiles")
+
+    def __str__(self):
+        return f"{self.user} ({self.tier})"
+
+    def specializations(self):
+        return {
+            s.strip().lower()
+            for s in self.specialization_tags.split(",")
+            if s.strip()
+        }
+
+
+class SOCNotification(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="soc_notifications"
+    )
+    message = models.TextField()
+    category = models.CharField(max_length=50, default="info") # e.g., handoff, shift, sla
+    link = models.CharField(max_length=255, blank=True, null=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        verbose_name = _("SOC notification")
+        verbose_name_plural = _("SOC notifications")
+
+    def __str__(self):
+        return f"Notification for {self.user.username}: {self.message[:30]}"
+
+
+class IncidentAssignmentDecision(models.Model):
+    incident = models.ForeignKey(
+        "Incident", on_delete=models.CASCADE, related_name="assignment_decisions"
+    )
+    analyst = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assignment_decisions",
+    )
+    triggered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assignment_triggers",
+    )
+    score = models.FloatField(default=0)
+    reason = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by_automation = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("-created_at",)
+        verbose_name = _("incident assignment decision")
+        verbose_name_plural = _("incident assignment decisions")
+
+    def __str__(self):
+        return f"Assignment decision for incident {self.incident_id}"
+
+
+class IncidentEscalationLog(models.Model):
+    incident = models.ForeignKey(
+        "Incident", on_delete=models.CASCADE, related_name="escalation_logs"
+    )
+    from_tier = models.CharField(max_length=20, blank=True, default="")
+    to_tier = models.CharField(max_length=20)
+    reason = models.CharField(max_length=255)
+    sla_hours = models.PositiveIntegerField(default=0)
+    triggered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="escalation_actions",
+    )
+    triggered_by_automation = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        verbose_name = _("incident escalation log")
+        verbose_name_plural = _("incident escalation logs")
+
+    def __str__(self):
+        return f"Escalation for incident {self.incident_id} to {self.to_tier}"
+
+
+class IncidentAutomationState(models.Model):
+    source = models.CharField(max_length=50, unique=True)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    last_cursor = models.CharField(max_length=255, blank=True, default="")
+    status = models.CharField(max_length=30, default="idle")
+    details = models.TextField(blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _("incident automation state")
+        verbose_name_plural = _("incident automation states")
+
+    def __str__(self):
+        return f"{self.source}: {self.status}"
+
+
 class Attribute(models.Model):
     name = models.CharField(max_length=50)
     value = models.CharField(max_length=200)
@@ -852,6 +1208,7 @@ def log_new_incident(sender, instance, created, **kwargs):
         get_current_user(),
         incident=instance,
         inst_type=type(instance),
+        content=f"Subject: {instance.subject} | Category: {instance.category.name} | Severity: {instance.severity}"
     )
 
 
@@ -865,6 +1222,7 @@ def log_delete_incident(sender, instance, *args, **kwargs):
         get_current_user(),
         incident=instance,
         inst_type=type(instance),
+        content=f"Deleted {obj}: {instance.subject} (ID: {instance.id})"
     )
 
 
@@ -878,6 +1236,7 @@ def log_new_comment(sender, instance, created, **kwargs):
         get_current_user(),
         comment=instance,
         inst_type=type(instance),
+        content=f"Comment on Incident #{instance.incident.id}: {instance.comment[:100]}..."
     )
 
 
@@ -888,7 +1247,53 @@ def log_delete_comment(sender, instance, *args, **kwargs):
         get_current_user(),
         comment=instance,
         inst_type=type(instance),
+        content=f"Deleted comment from Incident #{instance.incident.id}"
     )
+
+
+@receiver(post_save, sender=IncidentCoordination)
+def log_assignment(sender, instance, created, **kwargs):
+    if created or instance.is_active:
+        action = "assigned" if created else "re-activated"
+        Log.log(
+            f"Analyst {action}",
+            get_current_user(),
+            incident=instance.incident,
+            content=f"Analyst {instance.user.username} {action} to Incident #{instance.incident.id} (Primary: {instance.is_primary})"
+        )
+
+
+@receiver(post_save, sender=IncidentAssignmentDecision)
+def log_assignment_decision(sender, instance, created, **kwargs):
+    if created:
+        Log.log(
+            "Auto-assignment decision",
+            instance.triggered_by or get_current_user(),
+            incident=instance.incident,
+            content=f"Decision: {instance.analyst.username} assigned with score {instance.score}. Reason: {instance.reason}"
+        )
+
+
+@receiver(post_save, sender=IncidentEscalationLog)
+def log_escalation(sender, instance, created, **kwargs):
+    if created:
+        Log.log(
+            "Incident Escalated",
+            instance.triggered_by or get_current_user(),
+            incident=instance.incident,
+            content=f"Escalated from {instance.from_tier or 'N/A'} to {instance.to_tier}. Reason: {instance.reason}"
+        )
+
+
+@receiver(post_save, sender=EnhancedEvidence)
+def log_evidence_upload(sender, instance, created, **kwargs):
+    if created:
+        Log.log(
+            "Evidence uploaded",
+            instance.uploaded_by or get_current_user(),
+            incident=instance.incident,
+            content=f"File: {instance.filename} ({instance.file_size} bytes) | Hash: {instance.file_hash}"
+        )
 
 
 # ============================================================================
@@ -938,3 +1343,76 @@ def create_timeline_event_on_new_comment(sender, instance, created, **kwargs):
             timestamp=instance.date,
             created_by=instance.opened_by
         )
+
+class TierChatMessage(models.Model):
+    TIER_CHOICES = [
+        ("T1", "Tier 1 Channel"),
+        ("T2", "Tier 2 Channel"),
+        ("T3", "Tier 3 Channel"),
+        ("MANAGER", "Management Channel"),
+        ("T1_T2", "T1-T2 Bridge"),
+        ("T2_T3", "T2-T3 Bridge"),
+        ("GLOBAL", "Global Broadcast"),
+    ]
+    
+    tier = models.CharField(max_length=10, choices=TIER_CHOICES)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, 
+        on_delete=models.CASCADE, 
+        related_name="tier_messages"
+    )
+    message = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        verbose_name = _("tier chat message")
+        verbose_name_plural = _("tier chat messages")
+
+    def __str__(self):
+        return f"[{self.tier}] {self.user.username}: {self.message[:30]}"
+
+
+# Workload Signals
+@receiver(post_save, sender=IncidentCoordination)
+def update_workload(sender, instance, **kwargs):
+    p=getattr(instance.user, 'analyst_profile', None)
+    if p: p.current_workload = IncidentCoordination.objects.filter(user=instance.user, is_active=True).count(); p.save()
+# ============================================================================
+# PERFORMANCE & SLA CALCULATION
+# ============================================================================
+
+@receiver(pre_save, sender=Incident)
+def calculate_mttr_on_close(sender, instance, **kwargs):
+    """Calculate MTTR Tier when incident status is set to final"""
+    if not instance.pk:
+        return
+        
+    try:
+        old_instance = Incident.objects.get(pk=instance.pk)
+        # If transitioning to a final status
+        if instance.status and instance.status.flag == 'final' and old_instance.status.flag != 'final':
+            instance.resolved_at = timezone.now()
+            
+            # Calculate duration in hours
+            duration = (instance.resolved_at - instance.date).total_seconds() / 3600.0
+            
+            if duration <= 4:
+                instance.mttr_tier = 'GOLD'
+            elif duration <= 12:
+                instance.mttr_tier = 'SILVER'
+            elif duration <= 24:
+                instance.mttr_tier = 'BRONZE'
+            else:
+                instance.mttr_tier = 'VIOLATION'
+                
+            instance.sla_status = 'COMPLETED'
+    except:
+        pass
+
+@receiver(post_save, sender=Artifact)
+def auto_enrich_artifact(sender, instance, created, **kwargs):
+    if created:
+        from incidents.services.intel_hub import IntelligenceHub
+        hub = IntelligenceHub()
+        hub.enrich_artifact(instance)

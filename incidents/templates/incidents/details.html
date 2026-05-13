@@ -1,350 +1,871 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Incident #{{ incident.id }} - {{ incident.subject }}{% endblock %}
+{% block title %}Incident #{{ incident.id }} - Command Center{% endblock %}
+
+{% block extra_head %}
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<style>
+  :root {
+    --bg-deep: #f8fafc;
+    --bg-card: #ffffff;
+    --border: #e2e8f0;
+    --accent-blue: #3b82f6;
+    --accent-cyan: #06b6d4;
+    --accent-purple: #8b5cf6;
+    --accent-red: #ef4444;
+    --accent-green: #10b981;
+    --accent-orange: #f59e0b;
+    --text-primary: #0f172a;
+    --text-muted: #64748b;
+  }
+  body { background: var(--bg-deep) !important; font-family: 'Inter', sans-serif !important; color: var(--text-primary) !important; }
+  .incident-page { min-height: 100vh; padding: 1.5rem 2rem; }
+
+  /* Breadcrumb & Navigation */
+  .inc-nav { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.5rem; font-size: 0.8rem; color: var(--text-muted); }
+  .inc-nav a { color: var(--text-muted); text-decoration: none; }
+  .inc-nav a:hover { color: var(--accent-blue); }
+
+  /* Premium Header - Tightened */
+  .inc-banner { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.5rem; margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 4px rgba(0,0,0,0.04); border-top: 3px solid var(--accent-blue); }
+  .inc-banner-info { flex: 1; }
+  .inc-id-tag { font-size: 0.7rem; font-weight: 800; color: var(--accent-blue); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.1rem; }
+  .inc-subject { font-size: 1.25rem; font-weight: 800; color: #1e293b; margin: 0; line-height: 1.2; }
+  
+  .inc-badges { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+  .badge-p { padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.7rem; font-weight: 700; border: 1px solid transparent; }
+  .badge-status { background: rgba(59,130,246,0.1); color: #2563eb; border-color: rgba(59,130,246,0.2); }
+  .badge-severity-critical { background: rgba(239,68,68,0.1); color: #dc2626; border-color: rgba(239,68,68,0.2); }
+  .badge-severity-high { background: rgba(245,158,11,0.1); color: #b45309; border-color: rgba(245,158,11,0.2); }
+  .badge-severity-medium { background: rgba(139,92,246,0.1); color: #7c3aed; border-color: rgba(139,92,246,0.2); }
+
+  .inc-actions { display: flex; gap: 0.5rem; }
+  .btn-inc { padding: 0.5rem 0.9rem; border-radius: 8px; font-size: 0.75rem; font-weight: 600; cursor: pointer; transition: all 0.2s; border: none; text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; }
+  .btn-inc-outline { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+  .btn-inc-outline:hover { background: #e2e8f0; color: #1e293b; }
+  .btn-inc-primary { background: linear-gradient(135deg, #3b82f6, #6366f1); color: white; }
+  .btn-inc-primary:hover { box-shadow: 0 4px 12px rgba(59,130,246,0.3); transform: translateY(-1px); }
+
+  /* Main Layout */
+  .inc-grid { display: grid; grid-template-columns: 1fr 300px; gap: 1rem; }
+
+  /* Section Styles */
+  .inc-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 1rem; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
+  .inc-card-header { padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--border); background: #fafafa; display: flex; align-items: center; justify-content: space-between; }
+  .inc-card-title { font-size: 0.8rem; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 0.5rem; }
+  .inc-card-body { padding: 1rem 1.25rem; }
+
+  /* Tabs Customization */
+  .inc-tabs { border: none; margin-bottom: 0.75rem; gap: 0.4rem; }
+  .inc-tabs .nav-link { border: none; color: var(--text-muted); font-size: 0.8rem; font-weight: 600; padding: 0.5rem 1rem; border-radius: 8px; transition: all 0.2s; }
+  .inc-tabs .nav-link:hover { background: #f1f5f9; color: var(--text-primary); }
+  .inc-tabs .nav-link.active { background: var(--accent-blue); color: white; box-shadow: 0 4px 10px rgba(59,130,246,0.2); }
+
+  /* Form Elements */
+  .pro-input { border: 1px solid var(--border); border-radius: 10px; font-size: 0.85rem; padding: 0.6rem 0.9rem; width: 100%; transition: all 0.2s; background: #fff; }
+  .pro-input:focus { border-color: var(--accent-blue); outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+
+  /* Coordination Widget */
+  .coord-status { padding: 1rem; border-radius: 12px; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.75rem; }
+  .coord-active { background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.2); color: #059669; }
+  .coord-idle { background: #f8fafc; border: 1px solid var(--border); color: var(--text-muted); }
+
+  /* Evidence Items */
+  .ev-item { border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; transition: transform 0.2s; }
+  .ev-item:hover { border-color: var(--accent-blue); transform: scale(1.01); }
+
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container-fluid mt-4">
-    
-    {# Breadcrumb #}
-    <nav aria-label="breadcrumb">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
-            <li class="breadcrumb-item"><a href="/incidents/">Incidents</a></li>
-            <li class="breadcrumb-item active">Incident #{{ incident.id }}</li>
-        </ol>
-    </nav>
+<div class="incident-page">
 
-    {# Messages #}
-    {% if messages %}
-        {% for message in messages %}
-        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-            {{ message }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-        {% endfor %}
-    {% endif %}
+  <!-- Breadcrumb -->
+  <div class="inc-nav">
+    <a href="/">Dashboard</a> <span>›</span>
+    <a href="/incidents/">Incidents</a> <span>›</span>
+    <span style="color:var(--text-primary); font-weight:600;">Incident #{{ incident.id }}</span>
+  </div>
 
-   {# Incident Header #}
-    <div class="card mb-4 shadow">
-        <div class="card-header bg-primary text-white">
-            <div class="row align-items-center">
-                <div class="col">
-                    <h3 class="mb-0">📋 Incident #{{ incident.id }}</h3>
-                    <h5 class="mb-0">{{ incident.subject }}</h5>
-                </div>
-                <div class="col-auto">
-                    <span class="badge bg-light text-dark fs-6">{{ incident.status }}</span>
-                </div>
-                <div class="col-auto">
-                    <a href="{% url 'incidents:export-incident-pdf' incident.id %}" class="btn btn-success">
-                        📄 Export PDF Report
-                    </a>
-                    <a href="{% url 'incidents:mitre-mapping' incident.id %}" class="btn btn-warning">
-                    🎯 MITRE ATT&CK
-                     </a>
-                </div>
-            </div>
-        </div>
-            </div>
-        </div>
-        <div class="card-body">
-            <div class="row">
-                <div class="col-md-6">
-                    <p><strong>Category:</strong> {{ incident.category }}</p>
-                    <p><strong>Severity:</strong> {{ incident.severity|default:"Not set" }}</p>
-                    <p><strong>Detection:</strong> {{ incident.detection }}</p>
-                </div>
-                <div class="col-md-6">
-                    <p><strong>Opened by:</strong> {{ incident.opened_by.username }}</p>
-                    <p><strong>Date:</strong> {{ incident.date|date:"Y-m-d H:i" }}</p>
-                    <p><strong>Status:</strong> {{ incident.status }}</p>
-                </div>
-            </div>
-             {# 👇👇👇 AJOUTE CE BLOC MITRE ICI 👇👇👇 #}
-    
-    {# MITRE ATT&CK Mapping - Master Thesis Enhancement #}
-    {% if incident.mitre_tactics or incident.mitre_techniques %}
-    <hr>
-    <div class="row">
-        <div class="col-md-6">
-            <p><strong>🎯 MITRE Tactics:</strong></p>
-            <p>
-                {% if incident.mitre_tactics %}
-                    {% for tactic in incident.mitre_tactics.split %}
-                    <span class="badge bg-primary me-1 mb-1">{{ tactic }}</span>
-                    {% endfor %}
-                {% else %}
-                    <span class="text-muted">Not mapped</span>
-                {% endif %}
-            </p>
-        </div>
-        <div class="col-md-6">
-            <p><strong>🎯 MITRE Techniques:</strong></p>
-            <p>
-                {% if incident.mitre_techniques %}
-                    {% for technique in incident.mitre_techniques.split %}
-                    <span class="badge bg-warning text-dark me-1 mb-1">{{ technique }}</span>
-                    {% endfor %}
-                {% else %}
-                    <span class="text-muted">Not mapped</span>
-                {% endif %}
-            </p>
-        </div>
+  {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" style="border-radius:12px;">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
-             {% endif %}
-             {# 👆👆👆 FIN DU BLOC MITRE 👆👆👆 #}
-            <hr>
-            <p><strong>Description:</strong></p>
-            <p>{{ incident.description|linebreaks }}</p>
-        </div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Main Banner -->
+  <div class="inc-banner">
+    <div class="inc-banner-info">
+      <div class="inc-id-tag">Case Identifier #{{ incident.id }}</div>
+      <h1 class="inc-subject">{{ incident.subject }}</h1>
+      <div class="inc-badges">
+        <span class="badge-p badge-status">{{ incident.status }}</span>
+        {% with sev=incident.severity|stringformat:"s"|lower %}
+          {% if "critical" in sev %}<span class="badge-p badge-severity-critical">CRITICAL SEVERITY</span>
+          {% elif "high" in sev %}<span class="badge-p badge-severity-high">HIGH SEVERITY</span>
+          {% elif "medium" in sev %}<span class="badge-p badge-severity-medium">MEDIUM SEVERITY</span>
+          {% else %}<span class="badge-p" style="background:#f1f5f9; color:#64748b;">{{ incident.severity|default:"UNASSIGNED" }}</span>
+          {% endif %}
+        {% endwith %}
+        <span class="badge-p" style="background:rgba(139,92,246,0.1); color:#7c3aed; border-color:rgba(139,92,246,0.2);">{{ incident.category }}</span>
+      </div>
     </div>
+    <div class="inc-actions">
+      {% if not incident.acknowledged_at %}
+      <a href="{% url 'incidents:acknowledge-incident' incident.id %}" class="btn-inc" style="background:#10b981; color:white; border:none;">
+        <svg style="width:16px;height:16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+        Acknowledge SLA
+      </a>
+      {% endif %}
+      <a href="{% url 'incidents:mitre-mapping' incident.id %}" class="btn-inc btn-inc-outline">
+        <svg style="width:16px;height:16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        MITRE ATT&CK
+      </a>
+      <a href="{% url 'incidents:export-incident-pdf' incident.id %}" class="btn-inc btn-inc-primary">
+        <svg style="width:16px;height:16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+        Export Report
+      </a>
+    </div>
+  </div>
 
-    {# Tabs Navigation #}
-    <ul class="nav nav-tabs mb-3" id="incidentTabs" role="tablist">
-        <li class="nav-item" role="presentation">
-            <button class="nav-link active" id="details-tab" data-bs-toggle="tab" data-bs-target="#details" type="button">
-                📄 Details
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link" id="evidence-tab" data-bs-toggle="tab" data-bs-target="#evidence" type="button">
-                🔒 Evidence ({{ incident.enhanced_evidence.count }})
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link" id="comments-tab" data-bs-toggle="tab" data-bs-target="#comments" type="button">
-                💬 Comments
-            </button>
-    
-        </li>
-        <li class="nav-item" role="presentation">
-        <a href="{% url 'incidents:timeline' incident.id %}" class="nav-link">
-        ⏱️ Timeline ({{ incident.timeline_events.count }})
-        </a>
-        </li>
-    </ul>
-
-    {# Tab Contents #}
-    <div class="tab-content" id="incidentTabsContent">
-        
-        {# Details Tab #}
-        <div class="tab-pane fade show active" id="details" role="tabpanel">
-            <div class="card">
-                <div class="card-body">
-                    <h5>Additional Information</h5>
-                    <p>This section can contain additional incident details, attributes, etc.</p>
-                </div>
+  <div class="inc-grid">
+    <!-- Main Content Left -->
+    <div class="main-column">
+      
+      <!-- Description Section -->
+      <div class="inc-card">
+        <div class="inc-card-header">
+          <div class="inc-card-title">
+            <svg style="width:18px;height:18px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/></svg>
+            Case Briefing & Intelligence
+          </div>
+        </div>
+        <div class="inc-card-body">
+          <div style="font-size:0.9rem; color:#475569; line-height:1.7; white-space: pre-wrap;">{{ incident.description|default:"No technical description provided." }}</div>
+          
+          {% if incident.mitre_tactics or incident.mitre_techniques %}
+          <div style="margin-top:1.5rem; padding-top:1.5rem; border-top:1px solid var(--border);">
+            <div style="font-size:0.75rem; font-weight:700; color:var(--text-muted); margin-bottom:0.75rem; text-transform:uppercase;">Threat Matrix (MITRE)</div>
+            <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+              {% if incident.mitre_tactics %}
+                {% for tactic in incident.mitre_tactics.split %}<span style="font-size:0.7rem; font-weight:600; padding:0.2rem 0.5rem; background:#f1f5f9; color:#1e293b; border-radius:4px;">{{ tactic }}</span>{% endfor %}
+              {% endif %}
+              {% if incident.mitre_techniques %}
+                {% for tech in incident.mitre_techniques.split %}<span style="font-size:0.7rem; font-weight:600; padding:0.2rem 0.5rem; background:rgba(245,158,11,0.1); color:#b45309; border-radius:4px;">{{ tech }}</span>{% endfor %}
+              {% endif %}
             </div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Tabbed Workspace -->
+      <ul class="nav inc-tabs" id="incidentTabs" role="tablist">
+        <li class="nav-item"><button class="nav-link active" id="playbook-tab" data-bs-toggle="tab" data-bs-target="#playbook" type="button">🚀 Response Playbook</button></li>
+        <li class="nav-item"><button class="nav-link" id="blast-tab" data-bs-toggle="tab" data-bs-target="#blast" type="button">🕸️ Blast Radius</button></li>
+        <li class="nav-item"><button class="nav-link" id="indicators-tab" data-bs-toggle="tab" data-bs-target="#indicators" type="button">🔍 Indicators ({{ artifacts_count }})</button></li>
+        <li class="nav-item"><button class="nav-link" id="evidence-tab" data-bs-toggle="tab" data-bs-target="#evidence" type="button">🔒 Evidence ({{ incident.enhanced_evidence.count }})</button></li>
+        <li class="nav-item"><button class="nav-link" id="comments-tab" data-bs-toggle="tab" data-bs-target="#comments" type="button">💬 Worklog ({{ comments|length }})</button></li>
+        <li class="nav-item"><a href="{% url 'incidents:timeline' incident.id %}" class="nav-link">⏱️ Historical Timeline</a></li>
+      </ul>
+
+      <div class="tab-content">
+        <!-- Playbook Tab -->
+        <div class="tab-pane fade show active" id="playbook">
+           {% if playbook %}
+              <div class="inc-card">
+                <div class="inc-card-header" style="background: linear-gradient(135deg, #1e293b, #334155); color: white;">
+                  <div class="inc-card-title" style="color:white;">
+                    <svg style="width:18px;height:18px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    {{ playbook.name }}
+                  </div>
+                  <span style="font-size: 0.7rem; font-weight: 700; opacity: 0.8; text-transform: uppercase;">Standard Operational Procedure</span>
+                </div>
+                <div class="inc-card-body">
+                  <div style="margin-bottom: 2rem;">
+                    {% for item in playbook_steps %}
+                      <div id="step-row-{{ item.step.id }}" class="pb-step-row" style="padding: 1.25rem; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 1rem; transition: all 0.2s; {% if item.execution.is_completed %}background: #f0fdf4; border-color: #bbf7d0;{% endif %}">
+                        <div style="display: flex; gap: 1rem; align-items: flex-start;">
+                          <input type="checkbox" class="pb-check" data-step-id="{{ item.step.id }}" {% if item.execution.is_completed %}checked{% endif %} style="width: 20px; height: 20px; margin-top: 0.2rem; cursor: pointer;">
+                          <div style="flex: 1;">
+                            <div id="step-title-{{ item.step.id }}" style="font-weight: 700; font-size: 0.95rem; {% if item.execution.is_completed %}text-decoration: line-through; color: #166534;{% endif %}">{{ item.step.title }}</div>
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">{{ item.step.description }}</div>
+                            
+                            <div style="margin-top: 1rem;">
+                              <textarea class="pb-note pro-input" data-step-id="{{ item.step.id }}" placeholder="Add investigative notes for this step..." style="font-size: 0.75rem; min-height: 60px;">{{ item.execution.notes|default:"" }}</textarea>
+                              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem;">
+                                <div id="step-meta-{{ item.step.id }}" style="font-size: 0.65rem; color: #94a3b8;">
+                                  {% if item.execution.is_completed %}
+                                    <span class="text-success">Done by <strong>{{ item.execution.completed_by.username }}</strong> at {{ item.execution.completed_at|date:"Y-m-d H:i" }}</span>
+                                  {% endif %}
+                                </div>
+                                <div style="display:flex; gap:0.5rem;">
+                                  {% if item.step.action_key %}
+                                    <button class="btn-execute-soar" data-step-id="{{ item.step.id }}" data-action="{{ item.step.action_key }}" title="SOAR Action: {{ item.step.action_key }}" style="font-size: 0.65rem; background: linear-gradient(135deg, #7f1d1d, #991b1b); color: #fca5a5; border: 1px solid #b91c1c; padding: 3px 10px; border-radius: 5px; cursor: pointer; font-weight: 700; letter-spacing:0.03em; transition: all 0.15s;">⚡ EXECUTE: {{ item.step.action_key|upper }}</button>
+                                  {% endif %}
+                                  <button class="btn-save-note" data-step-id="{{ item.step.id }}" style="font-size: 0.65rem; background: #f1f5f9; border: 1px solid var(--border); padding: 2px 8px; border-radius: 4px; cursor: pointer;">Save Note</button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </div>
+              </div>
+           {% else %}
+             <div style="padding: 4rem; text-align: center; background: white; border: 1px dashed var(--border); border-radius: 16px;">
+               <div style="font-size: 3rem; margin-bottom: 1rem;">📋</div>
+               <div style="font-weight: 700; color: #1e293b;">No Playbook Assigned</div>
+               <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.5rem;">This incident category does not have a predefined response playbook.</div>
+             </div>
+           {% endif %}
         </div>
 
-        {# Evidence Tab - MASTER THESIS ENHANCEMENT #}
-        <div class="tab-pane fade" id="evidence" role="tabpanel">
-            <div class="card shadow">
-                <div class="card-header bg-success text-white">
-                    <h5 class="mb-0">
-                        🔒 Enhanced Evidence Management
-                        <span class="badge bg-light text-dark">{{ incident.enhanced_evidence.count }} file(s)</span>
-                    </h5>
-                </div>
-                
-                <div class="card-body">
-                    
-                    {# Upload Form #}
-                    <div class="mb-4">
-                        <button class="btn btn-success btn-lg" type="button" data-bs-toggle="collapse" data-bs-target="#uploadEvidenceForm">
-                            ➕ Upload New Evidence
-                        </button>
-                        
-                        <div class="collapse mt-3" id="uploadEvidenceForm">
-                            <div class="card border-success">
-                                <div class="card-header bg-light">
-                                    <h6 class="mb-0">📤 Upload Evidence File</h6>
-                                </div>
-                                <div class="card-body">
-                                    <form method="post" enctype="multipart/form-data" action="{% url 'incidents:upload-evidence' incident.id %}">
-                                        {% csrf_token %}
-                                        
-                                        <div class="mb-3">
-                                            <label for="id_file" class="form-label fw-bold">Evidence File *</label>
-                                            <input type="file" name="file" class="form-control form-control-lg" id="id_file" required>
-                                            <div class="form-text">Maximum size: 100MB | All file types supported</div>
-                                        </div>
-                                        
-                                        <div class="mb-3">
-                                            <label for="id_category" class="form-label fw-bold">Evidence Category *</label>
-                                            <select name="category" class="form-select form-select-lg" id="id_category" required>
-                                                <option value="">-- Select Category --</option>
-                                                <option value="network">📡 Network Evidence (pcap, logs)</option>
-                                                <option value="disk">💾 Disk Evidence (images, files)</option>
-                                                <option value="memory">🧠 Memory Dump</option>
-                                                <option value="log">📄 Log File</option>
-                                                <option value="email">📧 Email Evidence</option>
-                                                <option value="screenshot">📸 Screenshot</option>
-                                                <option value="other" selected>📦 Other</option>
-                                            </select>
-                                        </div>
-                                        
-                                        <div class="mb-3">
-                                            <label for="id_description" class="form-label fw-bold">Description</label>
-                                            <textarea name="description" class="form-control" id="id_description" rows="3" 
-                                                      placeholder="Describe the evidence..."></textarea>
-                                        </div>
-                                        
-                                        <div class="alert alert-info">
-                                            <strong>ℹ️ Automatic Features:</strong>
-                                            <ul class="mb-0">
-                                                <li>SHA-256 hash calculated automatically</li>
-                                                <li>File metadata extracted</li>
-                                                <li>Chain of custody tracked</li>
-                                            </ul>
-                                        </div>
-                                        
-                                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-                                            <button type="button" class="btn btn-secondary" data-bs-toggle="collapse" data-bs-target="#uploadEvidenceForm">
-                                                Cancel
-                                            </button>
-                                            <button type="submit" class="btn btn-success btn-lg">
-                                                ⬆️ Upload Evidence
-                                            </button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <hr>
-                    
-                    {# Evidence List #}
-                    <h5 class="mb-3">📂 Evidence Files</h5>
-                    
-                    {% if incident.enhanced_evidence.all %}
-                        {% for evidence in incident.enhanced_evidence.all %}
-                        <div class="card mb-3 shadow-sm border-start border-5 {% if evidence.verified %}border-success{% else %}border-warning{% endif %}">
-                            <div class="card-body">
-                                <div class="row">
-                                    <div class="col-lg-8">
-                                        <div class="d-flex align-items-start mb-2">
-                                            <h5 class="mb-0 me-2">📄 {{ evidence.filename }}</h5>
-                                            {% if evidence.verified %}
-                                                <span class="badge bg-success">✅ Verified</span>
-                                            {% else %}
-                                                <span class="badge bg-warning text-dark">⚠️ Not Verified</span>
-                                            {% endif %}
-                                        </div>
-                                        
-                                        <div class="mb-2">
-                                            <span class="badge bg-info">{{ evidence.get_category_display }}</span>
-                                        </div>
-                                        
-                                        {% if evidence.description %}
-                                        <p class="text-muted mb-3">
-                                            <strong>Description:</strong> {{ evidence.description }}
-                                        </p>
-                                        {% endif %}
-                                        
-                                        {# Hash Display #}
-                                        <div class="alert alert-dark mb-3">
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <div class="flex-grow-1">
-                                                    <strong>🔒 SHA-256 Hash:</strong><br>
-                                                    <code style="font-size: 10px; word-break: break-all;">{{ evidence.file_hash }}</code>
-                                                </div>
-                                                <button class="btn btn-sm btn-outline-light ms-2" 
-                                                        onclick="navigator.clipboard.writeText('{{ evidence.file_hash }}'); alert('Hash copied!');">
-                                                    📋 Copy
-                                                </button>
-                                            </div>
-                                        </div>
-                                        
-                                        {# Metadata #}
-                                        <div class="row g-2 small text-muted">
-                                            <div class="col-md-6">
-                                                <div class="border rounded p-2 bg-light">
-                                                    <strong>Size:</strong> {{ evidence.file_size|filesizeformat }}
-                                                </div>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <div class="border rounded p-2 bg-light">
-                                                    <strong>Type:</strong> {{ evidence.file_type }}
-                                                </div>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <div class="border rounded p-2 bg-light">
-                                                    <strong>Uploaded By:</strong> {{ evidence.uploaded_by.username }}
-                                                </div>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <div class="border rounded p-2 bg-light">
-                                                    <strong>Date:</strong> {{ evidence.uploaded_at|date:"Y-m-d H:i" }}
-                                                </div>
-                                            </div>
-                                        </div>
-                                        
-                                        {% if evidence.verified %}
-                                        <div class="alert alert-success mt-3 mb-0">
-                                            <strong>✅ Verified</strong> by {{ evidence.verified_by.username }} 
-                                            on {{ evidence.verified_at|date:"Y-m-d H:i" }}
-                                        </div>
-                                        {% endif %}
-                                    </div>
-                                    
-                                    <div class="col-lg-4">
-                                        <div class="d-grid gap-2">
-                                            <a href="{{ evidence.file.url }}" class="btn btn-primary" download>
-                                                📥 Download
-                                            </a>
-                                            
-                                            {% if not evidence.verified %}
-                                            <a href="{% url 'incidents:verify-evidence' evidence.id %}" 
-                                               class="btn btn-warning"
-                                               onclick="return confirm('Verify integrity of {{ evidence.filename }}?');">
-                                                🔍 Verify Integrity
-                                            </a>
-                                            {% else %}
-                                            <a href="{% url 'incidents:verify-evidence' evidence.id %}" 
-                                               class="btn btn-outline-success">
-                                                🔄 Re-verify
-                                            </a>
-                                            {% endif %}
-                                            
-                                            <a href="{% url 'incidents:delete-evidence' evidence.id %}" 
-                                               class="btn btn-danger"
-                                               onclick="return confirm('Delete {{ evidence.filename }}? Cannot be undone!');">
-                                                🗑️ Delete
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+        <!-- Blast Radius Tab -->
+        <div class="tab-pane fade" id="blast">
+          <div class="inc-card" style="border:1px solid #2d2d3f; overflow:hidden;">
+            <!-- Dark header -->
+            <div style="background: linear-gradient(135deg, #0f172a, #1e1e2d); padding: 0.9rem 1.25rem; display:flex; align-items:center; justify-content:space-between;">
+              <div style="color:#e2e8f0; font-weight:700; font-size:0.85rem; display:flex; align-items:center; gap:0.5rem;">
+                <svg style="width:18px;height:18px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                Incident Correlation Graph — Blast Radius
+              </div>
+              <div id="blast-meta" style="font-size:0.65rem; color:#64748b;">Click the tab to load the graph</div>
+            </div>
+            <!-- Graph canvas -->
+            <div style="background:#080c14; position:relative;">
+              <div id="correlationGraph" style="height:520px; width:100%;"></div>
+            </div>
+            <!-- Legend -->
+            <div style="padding:0.75rem 1.25rem; background:#0b0e18; display:flex; flex-wrap:wrap; gap:1.5rem; border-top:1px solid #1e2433;">
+              <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.7rem; color:#94a3b8;">
+                <span style="width:14px; height:14px; border-radius:50%; background:#3b82f6; border:2px solid #1d4ed8; flex-shrink:0;"></span>
+                <span><b style="color:#e2e8f0;">CURRENT INCIDENT</b></span>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.7rem; color:#94a3b8;">
+                <span style="width:14px; height:14px; border-radius:50%; background:#7c3aed; border:2px solid #5b21b6; flex-shrink:0;"></span>
+                <span><b style="color:#e2e8f0;">RELATED INCIDENTS</b> <span style="color:#64748b;">(shared artifact)</span></span>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.7rem; color:#94a3b8;">
+                <span style="width:14px; height:14px; border-radius:50%; background:#ef4444; border:2px solid #b91c1c; flex-shrink:0;"></span>
+                <span><b style="color:#e2e8f0;">HIGH-THREAT ARTIFACT</b> <span style="color:#64748b;">(score ≥75)</span></span>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.7rem; color:#94a3b8;">
+                <span style="width:14px; height:14px; border-radius:50%; background:#f59e0b; border:2px solid #d97706; flex-shrink:0;"></span>
+                <span><b style="color:#e2e8f0;">MEDIUM ARTIFACT</b> <span style="color:#64748b;">(score 25-74)</span></span>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.7rem; color:#94a3b8;">
+                <span style="width:14px; height:14px; border-radius:50%; background:#64748b; border:2px solid #475569; flex-shrink:0;"></span>
+                <span><b style="color:#e2e8f0;">CLEAN ARTIFACT</b> <span style="color:#64748b;">(score &lt;25)</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        </div>
+
+        <!-- Indicators Tab -->
+        <div class="tab-pane fade" id="indicators">
+          <div class="inc-card">
+            <div class="inc-card-header">
+              <div class="inc-card-title">Threat Indicators & Intelligence</div>
+            </div>
+            <div class="inc-card-body">
+              {% if artifacts %}
+                <div class="table-responsive">
+                  <table class="table table-hover" style="font-size: 0.85rem;">
+                    <thead>
+                      <tr style="color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase;">
+                        <th>Type</th>
+                        <th>Indicator Value</th>
+                        <th>Intel Score</th>
+                        <th>Enrichment Context</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for collection in artifacts %}
+                        {% for art in collection.artifacts %}
+                        <tr>
+                          <td><span class="badge-p" style="background:#f1f5f9; color:#64748b; font-size:0.65rem;">{{ collection.display_name|upper }}</span></td>
+                          <td style="font-family: monospace; font-weight: 600;">{{ art.value }}</td>
+                          <td>
+                            {% if art.artifact.threat_score > 0 %}
+                              <span style="padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 0.7rem; {% if art.artifact.threat_score > 70 %}background: #fee2e2; color: #991b1b;{% elif art.artifact.threat_score > 30 %}background: #fef3c7; color: #92400e;{% else %}background: #dcfce7; color: #166534;{% endif %}">
+                                {{ art.artifact.threat_score }}%
+                              </span>
+                            {% else %}
+                              <span style="color: var(--text-muted); font-size: 0.7rem;">NOT ENRICHED</span>
+                            {% endif %}
+                          </td>
+                          <td style="font-size: 0.75rem; color: var(--text-muted);">
+                            {% if art.artifact.intel_context %}
+                              {{ art.artifact.intel_context.source }}: {{ art.artifact.intel_context.status|default:art.artifact.intel_context.reason|default:"Detailed analysis available" }}
+                            {% else %}
+                              <span style="font-style: italic;">Processing...</span>
+                            {% endif %}
+                          </td>
+                        </tr>
                         {% endfor %}
-                    {% else %}
-                        <div class="alert alert-info text-center p-4">
-                            <h5>ℹ️ No Evidence Uploaded Yet</h5>
-                            <p class="mb-0">Click "Upload New Evidence" to add files.</p>
-                        </div>
-                    {% endif %}
+                      {% endfor %}
+                    </tbody>
+                  </table>
                 </div>
-                
-                <div class="card-footer text-muted text-center">
-                    🔒 Chain of custody is maintained for all evidence.
-                </div>
+              {% else %}
+                <div style="text-align:center; padding:3rem; color:var(--text-muted); font-size:0.85rem;">No technical indicators (IPs, Hashes) registered for this case.</div>
+              {% endif %}
             </div>
+          </div>
         </div>
 
-        {# Comments Tab #}
-        <div class="tab-pane fade" id="comments" role="tabpanel">
-            <div class="card">
-                <div class="card-body">
-                    <h5>Comments</h5>
-                    <p>Comments feature to be implemented.</p>
-                </div>
-            </div>
-        </div>
         
-    </div> <!-- End tab-content -->
-</div> <!-- End container-fluid -->
 
+        <!-- Evidence Tab -->
+        <div class="tab-pane fade" id="evidence">
+          <div class="inc-card">
+            <div class="inc-card-header">
+              <div class="inc-card-title">Chain of Custody & Evidence Files</div>
+              <button class="btn-inc btn-inc-primary" style="padding:0.4rem 0.8rem; font-size:0.75rem;" data-bs-toggle="collapse" data-bs-target="#uploadCollapse">+ Add Evidence</button>
+            </div>
+            <div class="inc-card-body">
+              <div class="collapse mb-4" id="uploadCollapse">
+                <div style="background:#f8fafc; border:1px dashed var(--border); border-radius:12px; padding:1.5rem;">
+                  <form method="post" enctype="multipart/form-data" action="{% url 'incidents:upload-evidence' incident.id %}">
+                    {% csrf_token %}
+                    <div class="row">
+                      <div class="col-md-6 mb-3">
+                        <label style="font-size:0.75rem; font-weight:700; margin-bottom:0.4rem; display:block;">FILE ATTACHMENT</label>
+                        <input type="file" name="file" class="pro-input" required>
+                      </div>
+                      <div class="col-md-6 mb-3">
+                        <label style="font-size:0.75rem; font-weight:700; margin-bottom:0.4rem; display:block;">CLASSIFICATION</label>
+                        <select name="category" class="pro-input" required>
+                          <option value="log">Log File</option>
+                          <option value="network">Network Traffic</option>
+                          <option value="screenshot">Image/Screenshot</option>
+                          <option value="other">General Evidence</option>
+                        </select>
+                      </div>
+                    </div>
+                    <textarea name="description" class="pro-input mb-3" rows="2" placeholder="Contextual notes for this artifact..."></textarea>
+                    <button type="submit" class="btn-inc btn-inc-primary w-100">Commit Evidence to Case</button>
+                  </form>
+                </div>
+              </div>
+
+              {% if incident.enhanced_evidence.all %}
+                {% for ev in incident.enhanced_evidence.all %}
+                <div class="ev-item">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                    <div>
+                      <div style="font-weight:700; color:#1e293b; font-size:0.9rem;">{{ ev.filename }}</div>
+                      <div style="font-size:0.7rem; color:var(--text-muted); margin-top:0.2rem;">
+                        <span style="color:var(--accent-blue);">{{ ev.get_category_display }}</span> • {{ ev.file_size|filesizeformat }} • Uploaded by {{ ev.uploaded_by.username }}
+                      </div>
+                    </div>
+                    <div style="display:flex; gap:0.5rem;">
+                      <a href="{{ ev.file.url }}" class="btn-inc btn-inc-outline" style="padding:0.3rem 0.6rem;" download>Download</a>
+                      <a href="{% url 'incidents:delete-evidence' ev.id %}" class="btn-inc" style="color:#ef4444; background:rgba(239,68,68,0.05); padding:0.3rem 0.6rem;">Delete</a>
+                    </div>
+                  </div>
+                  <div style="margin-top:0.75rem; padding:0.5rem; background:#f1f5f9; border-radius:6px; font-family:monospace; font-size:0.65rem; color:#64748b; overflow:hidden; text-overflow:ellipsis; display: flex; justify-content: space-between; align-items: center;">
+                    <span>SHA256: {{ ev.file_hash }}</span>
+                    {% if ev.threat_score > 0 %}
+                      <span style="padding: 2px 6px; border-radius: 4px; font-weight: 800; font-size: 0.6rem; {% if ev.threat_score > 70 %}background: #fee2e2; color: #991b1b;{% elif ev.threat_score > 30 %}background: #fef3c7; color: #92400e;{% else %}background: #dcfce7; color: #166534;{% endif %}">
+                        INTEL SCORE: {{ ev.threat_score }}/100
+                      </span>
+                    {% endif %}
+                  </div>
+                  {% if ev.intel_context %}
+                    <div style="font-size: 0.65rem; color: #64748b; margin-top: 0.4rem; padding-left: 0.5rem; border-left: 2px solid var(--border);">
+                      <strong>Source:</strong> {{ ev.intel_context.source }} | 
+                      {% if ev.intel_context.source == "VirusTotal" %}
+                        Malicious: {{ ev.intel_context.malicious_count }} | Reputation: {{ ev.intel_context.reputation }}
+                      {% elif ev.intel_context.source == "Simulation" %}
+                        {{ ev.intel_context.reason }}
+                      {% endif %}
+                    </div>
+                  {% endif %}
+                </div>
+                {% endfor %}
+              {% else %}
+                <div style="text-align:center; padding:3rem; color:var(--text-muted); font-size:0.85rem;">No technical artifacts associated with this case.</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Comments Tab -->
+        <div class="tab-pane fade" id="comments">
+          <div class="inc-card">
+            <div class="inc-card-body">
+              <form method="post" action="{% url 'incidents:followup' incident.id %}" class="mb-4">
+                {% csrf_token %}
+                <div style="font-size:0.75rem; font-weight:700; margin-bottom:0.4rem;">POST WORKLOG ENTRY</div>
+                <textarea name="comment" class="pro-input mb-3" rows="3" placeholder="Document findings, actions taken, or analysis..." required></textarea>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <div style="width:200px;">{{ comment_form.action }}</div>
+                  <button type="submit" class="btn-inc btn-inc-primary">Log Activity</button>
+                </div>
+              </form>
+              <hr>
+              {% for c in comments %}
+              <div style="margin-bottom:1.5rem; position:relative; padding-left:1rem; border-left:2px solid #e2e8f0;">
+                <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.25rem;">
+                  <span style="font-weight:700; color:#1e293b;">{{ c.opened_by.username }}</span>
+                  <span style="color:var(--text-muted);">{{ c.date|date:"M d, H:i" }}</span>
+                </div>
+                {% if c.action %}
+                  <span style="font-size:0.65rem; padding:0.1rem 0.4rem; background:#f1f5f9; border-radius:4px; font-weight:700; color:var(--accent-blue); margin-bottom:0.5rem; display:inline-block;">{{ c.action|upper }}</span>
+                {% endif %}
+                <div style="font-size:0.85rem; color:#475569; line-height:1.6;">{{ c.comment|linebreaks }}</div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar Right -->
+    <div class="sidebar">
+      <!-- Coordination Panel -->
+      <div class="inc-card" style="border-left: 4px solid var(--accent-green);">
+        <div class="inc-card-header">
+          <div class="inc-card-title">Operation Control</div>
+        </div>
+        <div class="inc-card-body">
+          <div class="coord-status {% if my_coordination and my_coordination.is_active %}coord-active{% else %}coord-idle{% endif %}">
+            <div style="width:10px; height:10px; border-radius:50%; background:currentColor;"></div>
+            <span style="font-size:0.8rem; font-weight:700;">{% if my_coordination and my_coordination.is_active %}ENGAGED ON CASE{% else %}STANDBY STATUS{% endif %}</span>
+          </div>
+
+          <form method="post" action="{% url 'incidents:coordination' incident.id %}">
+            {% csrf_token %}
+            {% if not my_coordination or not my_coordination.is_active %}
+              {% if can_engage %}
+                <input type="hidden" name="coordination_action" value="claim">
+                <button type="submit" class="btn-inc btn-inc-primary w-100 mb-2">Engage Analyst</button>
+                {% if can_take_lead %}
+                <button type="submit" name="force_primary" value="1" class="btn-inc btn-inc-outline w-100">Take Primary Lead</button>
+                {% endif %}
+              {% else %}
+                <div style="background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.2); border-radius:10px; padding:0.75rem 1rem; font-size:0.75rem; color:#b91c1c; line-height:1.5;">
+                  <strong>🔒 Escalation Lock</strong><br>
+                  A higher-tier analyst is active on this case. Request a handoff via team message or escalation to join.
+                </div>
+              {% endif %}
+            {% else %}
+              <input type="hidden" name="coordination_action" value="release">
+              <textarea name="handoff_note" class="pro-input mb-2" rows="2" placeholder="Handoff notes..."></textarea>
+              <button type="submit" class="btn-inc btn-inc-outline w-100" style="color:#ef4444; border-color:#fecaca;">Release Case</button>
+            {% endif %}
+          </form>
+          
+          <div style="margin-top:1.5rem; padding-top:1rem; border-top:1px solid var(--border);">
+            <div style="font-size:0.7rem; font-weight:700; color:var(--text-muted); margin-bottom:0.75rem;">ACTIVE WORKFORCE</div>
+            {% for worker in active_workers %}
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; margin-bottom:0.5rem;">
+                <div style="display:flex; align-items:center; gap:0.4rem;">
+                  <span style="font-weight:600;">{{ worker.user.username }}</span>
+                  {% with profile=worker.user.analyst_profile %}
+                  {% if profile %}
+                  <span style="font-size:0.6rem; font-weight:700; padding:1px 5px; border-radius:4px; background:rgba(139,92,246,0.1); color:#7c3aed;">{{ profile.tier }}</span>
+                  {% endif %}
+                  {% endwith %}
+                </div>
+                {% if worker.is_primary %}<span style="color:var(--accent-blue); font-weight:700; font-size:0.65rem;">LEAD</span>{% endif %}
+              </div>
+            {% empty %}
+              <div style="font-size:0.75rem; color:var(--text-muted); font-style:italic;">No analysts engaged</div>
+            {% endfor %}
+          </div>
+
+          {% if my_coordination and my_coordination.is_active %}
+          <div style="margin-top:1rem; padding-top:1rem; border-top:1px dashed var(--border);">
+            <button class="btn-inc btn-inc-outline w-100" style="color:var(--accent-purple); border-color:var(--accent-purple); background:rgba(139,92,246,0.05);" data-bs-toggle="collapse" data-bs-target="#handoffCollapse">
+              🤝 Handover Case
+            </button>
+            <div class="collapse mt-2" id="handoffCollapse">
+              <form method="post" action="{% url 'incidents:coordination-handoff' incident.id %}">
+                {% csrf_token %}
+                <label style="font-size:0.65rem; font-weight:700; color:var(--text-muted); display:block; margin-bottom:0.3rem;">RECIPIENT</label>
+                <select name="to_user" class="pro-input mb-2" style="font-size:0.75rem;">
+                  {% for target in handoff_targets %}
+                    <option value="{{ target.id }}">{{ target.username }}</option>
+                  {% endfor %}
+                </select>
+                <label style="font-size:0.65rem; font-weight:700; color:var(--text-muted); display:block; margin-bottom:0.3rem;">HANDOVER NOTE</label>
+                <textarea name="handoff_request_note" class="pro-input mb-2" rows="2" placeholder="Tell the next analyst where you left off..." style="font-size:0.75rem;"></textarea>
+                <button type="submit" class="btn-inc btn-inc-primary w-100" style="background:var(--accent-purple); font-size:0.7rem;">
+                  Trigger AI-Assisted Handoff
+                </button>
+              </form>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Pending Handovers -->
+      {% if handoffs %}
+      <div class="inc-card" style="border-left: 4px solid var(--accent-purple);">
+        <div class="inc-card-header">
+          <div class="inc-card-title">Continuity Requests</div>
+        </div>
+        <div class="inc-card-body" style="padding: 0.75rem;">
+          {% for h in handoffs %}
+            <div style="padding:0.75rem; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0; margin-bottom:0.5rem;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+                <span style="font-size:0.7rem; font-weight:800; color:var(--accent-purple);">{{ h.from_user.username }} ➔ {{ h.to_user.username }}</span>
+                <span class="badge-p" style="font-size:0.55rem; background:#fff; border:1px solid var(--border);">{{ h.status|upper }}</span>
+              </div>
+              <div style="font-size:0.75rem; color:#475569; margin-bottom:0.5rem;">"{{ h.note }}"</div>
+              
+              {% if h.status == 'pending' and h.to_user == request.user %}
+                <form method="post" action="{% url 'incidents:coordination-handoff-status' incident.id h.id %}" style="display:flex; gap:0.4rem;">
+                  {% csrf_token %}
+                  <button type="submit" name="status" value="accepted" class="btn-inc btn-inc-primary" style="padding:0.25rem 0.6rem; font-size:0.65rem; flex:1;">Accept</button>
+                  <button type="submit" name="status" value="rejected" class="btn-inc btn-inc-outline" style="padding:0.25rem 0.6rem; font-size:0.65rem; flex:1; color:#ef4444;">Decline</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Quick Stats / Meta -->
+      <div class="inc-card">
+        <div class="inc-card-body">
+          <div style="font-size:0.7rem; color:var(--text-muted); margin-bottom:0.25rem;">DETECTION SOURCE</div>
+          <div style="font-size:0.8rem; font-weight:700; margin-bottom:1rem;">{{ incident.detection|default:"Manual Input" }}</div>
+          
+          <div style="font-size:0.7rem; color:var(--text-muted); margin-bottom:0.25rem;">OPENED ON</div>
+          <div style="font-size:0.8rem; font-weight:700; margin-bottom:1rem;">{{ incident.date|date:"Y-m-d H:i" }}</div>
+          
+          <div style="font-size:0.7rem; color:var(--text-muted); margin-bottom:0.25rem;">REPORTING ANALYST</div>
+          <div style="font-size:0.8rem; font-weight:700;">{{ incident.opened_by.username }}</div>
+        </div>
+      </div>
+      
+      <a href="{% url 'incidents:coordination-dashboard' %}" class="btn-inc btn-inc-outline w-100" style="justify-content:center;">Global SOC Dashboard</a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Tab Persistence
+        const hash = window.location.hash;
+        if (hash) {
+            const tabId = hash.replace('#', '');
+            const tabButton = document.querySelector(`[data-bs-target="#${tabId}"]`);
+            if (tabButton) {
+                const tab = new bootstrap.Tab(tabButton);
+                tab.show();
+            }
+        }
+
+        // Playbook Logic
+        document.querySelectorAll('.pb-check').forEach(checkbox => {
+            checkbox.addEventListener('change', function() {
+                const stepId = this.dataset.stepId;
+                const isChecked = this.checked;
+                
+                fetch(`/incidents/incident/{{ incident.id }}/playbook/toggle/${stepId}/`, {
+                    method: 'GET',
+                    headers: {'X-Requested-With': 'XMLHttpRequest'}
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        const row = document.getElementById(`step-row-${stepId}`);
+                        const title = document.getElementById(`step-title-${stepId}`);
+                        const meta = document.getElementById(`step-meta-${stepId}`);
+                        
+                        if (data.is_completed) {
+                            row.style.background = '#f0fdf4';
+                            row.style.borderColor = '#bbf7d0';
+                            title.style.textDecoration = 'line-through';
+                            title.style.color = '#166534';
+                            meta.innerHTML = `<span class="text-success">Done by <strong>${data.completed_by}</strong> at ${data.completed_at}</span>`;
+                        } else {
+                            row.style.background = 'white';
+                            row.style.borderColor = 'var(--border)';
+                            title.style.textDecoration = 'none';
+                            title.style.color = 'inherit';
+                            meta.innerHTML = '';
+                        }
+                    }
+                });
+            });
+        });
+
+        document.querySelectorAll('.btn-save-note').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const stepId = this.dataset.stepId;
+                const noteText = document.querySelector(`.pb-note[data-step-id="${stepId}"]`).value;
+                const originalText = this.innerText;
+                
+                const formData = new FormData();
+                formData.append('notes', noteText);
+                formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+                fetch(`/incidents/incident/{{ incident.id }}/playbook/note/${stepId}/`, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {'X-Requested-With': 'XMLHttpRequest'}
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        this.innerText = '✅ Saved';
+                        this.style.background = '#dcfce7';
+                        setTimeout(() => {
+                            this.innerText = originalText;
+                            this.style.background = '#f1f5f9';
+                        }, 2000);
+                    }
+                });
+            });
+        });
+
+        // ============================================================
+        // BLAST RADIUS — vis-network Correlation Graph
+        // ============================================================
+        let graphInitialized = false;
+        let network = null;
+
+        function loadBlastRadiusGraph() {
+            const container = document.getElementById('correlationGraph');
+            const metaEl    = document.getElementById('blast-meta');
+            if (!container) return;
+
+            // Already rendered — just redraw to fix hidden-tab sizing
+            if (graphInitialized) {
+                if (network) {
+                    setTimeout(function() {
+                        network.redraw();
+                        network.fit({ animation: { duration: 600, easingFunction: 'easeInOutQuad' } });
+                    }, 50);
+                }
+                return;
+            }
+
+            // Show loading state immediately
+            container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#475569;flex-direction:column;gap:1rem;"><div style="font-size:2rem;">&#9203;</div><div style="font-size:0.85rem;">Loading Correlation Matrix&hellip;</div></div>';
+            if (metaEl) metaEl.textContent = 'Loading...';
+
+            fetch("{% url 'incidents:correlation-graph-data' incident.id %}")
+                .then(function(res) {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(function(data) {
+                    var nodes = data.nodes;
+                    var edges = data.edges;
+                    var meta  = data.meta || {};
+
+                    if (metaEl) {
+                        metaEl.textContent = (meta.artifact_count || 0) + ' artifact(s) \u00b7 ' + (meta.related_count || 0) + ' related incident(s)';
+                    }
+
+                    // Only the central incident node — show friendly message
+                    if (!nodes || nodes.length <= 1) {
+                        var artCount = meta.artifact_count || 0;
+                        container.innerHTML =
+                            '<div style="color:#475569; padding:4rem; text-align:center;">' +
+                            '<div style="font-size:2.5rem; margin-bottom:1rem;">&#128225;</div>' +
+                            '<div style="font-weight:700; color:#94a3b8; margin-bottom:0.5rem;">No Cross-Incident Correlations Detected</div>' +
+                            '<div style="font-size:0.75rem;">This incident is isolated based on current artifact intelligence.</div>' +
+                            (artCount > 0 ? '<div style="margin-top:1rem;font-size:0.7rem;color:#3b82f6;">' + artCount + ' artifact(s) tracked &mdash; run enrichment for correlation data.</div>' : '') +
+                            '</div>';
+                        return;
+                    }
+
+                    container.innerHTML = '';
+
+                    // Guard: vis must be loaded
+                    if (typeof vis === 'undefined') {
+                        container.innerHTML = '<div style="color:#f59e0b;padding:3rem;text-align:center;">&#9888; vis-network library not loaded. Check internet connection (CDN).</div>';
+                        return;
+                    }
+
+                    var options = {
+                        nodes: {
+                            shape: 'dot',
+                            font: { size: 12, color: '#e2e8f0', face: 'Inter' },
+                            borderWidth: 2,
+                            shadow: { enabled: true, size: 6, x: 2, y: 2 }
+                        },
+                        edges: {
+                            width: 1.5,
+                            smooth: { type: 'curvedCW', roundness: 0.2 },
+                            arrows: { to: { enabled: true, scaleFactor: 0.5 } },
+                            font: { size: 9, color: '#64748b', align: 'middle', strokeWidth: 0 },
+                            selectionWidth: 3
+                        },
+                        physics: {
+                            enabled: true,
+                            barnesHut: {
+                                gravitationalConstant: -3500,
+                                centralGravity: 0.3,
+                                springLength: 150,
+                                springConstant: 0.04,
+                                damping: 0.09
+                            },
+                            stabilization: { iterations: 200, updateInterval: 25 }
+                        },
+                        interaction: {
+                            tooltipDelay: 100,
+                            hover: true,
+                            zoomView: true,
+                            navigationButtons: true,
+                            keyboard: false
+                        },
+                        layout: { improvedLayout: true }
+                    };
+
+                    var visNodes = new vis.DataSet(nodes);
+                    var visEdges = new vis.DataSet(edges);
+                    network = new vis.Network(container, { nodes: visNodes, edges: visEdges }, options);
+                    graphInitialized = true;
+
+                    network.once('stabilizationIterationsDone', function() {
+                        network.fit({ animation: { duration: 800, easingFunction: 'easeInOutQuad' } });
+                    });
+
+                    // Click a related incident node → open in new tab
+                    network.on('click', function(params) {
+                        if (params.nodes.length === 1) {
+                            var nodeId = String(params.nodes[0]);
+                            var match = nodeId.match(/^inc_(\d+)$/);
+                            if (match && match[1] !== '{{ incident.id }}') {
+                                window.open('/incidents/' + match[1] + '/', '_blank');
+                            }
+                        }
+                    });
+                })
+                .catch(function(err) {
+                    container.innerHTML = '<div style="color:#ef4444;padding:3rem;text-align:center;">&#10060; Graph load error: ' + (err.message || err) + '</div>';
+                    if (metaEl) metaEl.textContent = 'Error loading graph';
+                });
+        }
+
+        // Trigger on Bootstrap tab show event
+        var blastTabBtn = document.getElementById('blast-tab');
+        if (blastTabBtn) {
+            // Method 1: Bootstrap shown.bs.tab event
+            blastTabBtn.addEventListener('shown.bs.tab', function() {
+                loadBlastRadiusGraph();
+            });
+            // Method 2: Direct click fallback (fires before Bootstrap event sometimes)
+            blastTabBtn.addEventListener('click', function() {
+                // Small delay so Bootstrap can finish the tab switch first
+                setTimeout(function() {
+                    var blastPane = document.getElementById('blast');
+                    if (blastPane && (blastPane.classList.contains('show') || blastPane.classList.contains('active'))) {
+                        loadBlastRadiusGraph();
+                    }
+                }, 150);
+            });
+        }
+
+        // Method 3: Auto-load if URL hash is #blast on page load
+        if (window.location.hash === '#blast') {
+            setTimeout(loadBlastRadiusGraph, 300);
+        }
+
+
+        document.querySelectorAll('.btn-execute-soar').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const stepId = this.getAttribute('data-step-id');
+                if (!confirm("⚠️ Confirm automated remediation?")) return;
+                this.disabled = true;
+                const originalHTML = this.innerHTML;
+                this.innerHTML = "⌛ EXECUTING...";
+                fetch(`/incidents/incident/{{ incident.id }}/playbook/execute/${stepId}/`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            alert("✅ Success: " + data.message);
+                            location.reload(); 
+                        } else {
+                            alert("❌ Failed: " + data.message);
+                            this.disabled = false;
+                            this.innerHTML = originalHTML;
+                        }
+                    })
+                    .catch(err => {
+                        alert("❌ Network Error: " + err);
+                        this.disabled = false;
+                        this.innerHTML = originalHTML;
+                    });
+            });
+        });
+
+
+    // Real-time Worklog Polling
+    let lastCommentCount = {{ comments|length }};
+    const commentsList = document.querySelector('#comments .inc-card-body');
+    
+    function fetchComments() {
+        fetch("{% url 'incidents:comments-json' incident.id %}")
+            .then(res => res.json())
+            .then(data => {
+                if (data.comments && data.comments.length > lastCommentCount) {
+                    const newComments = data.comments.slice(lastCommentCount);
+                    newComments.forEach(c => {
+                        const commentHtml = `
+                            <div style="margin-bottom:1.5rem; position:relative; padding-left:1rem; border-left:2px solid #e2e8f0; animation: fadeIn 0.5s;">
+                                <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.25rem;">
+                                    <span style="font-weight:700; color:#1e293b;">${c.user}</span>
+                                    <span style="color:var(--text-muted);">${c.date}</span>
+                                </div>
+                                ${c.action ? `<span style="font-size:0.65rem; padding:0.1rem 0.4rem; background:#f1f5f9; border-radius:4px; font-weight:700; color:var(--accent-blue); margin-bottom:0.5rem; display:inline-block;">${c.action.toUpperCase()}</span>` : ''}
+                                <div style="font-size:0.85rem; color:#475569; line-height:1.6;">${c.comment.replace(/\n/g, '<br>')}</div>
+                            </div>
+                        `;
+                        // Insert after the hr or at the end of the form
+                        const hr = commentsList.querySelector('hr');
+                        hr.insertAdjacentHTML('afterend', commentHtml);
+                        
+                        // Browser Notification
+                        if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+                            new Notification(`New Worklog Entry (#{{ incident.id }})`, {
+                                body: `${c.user}: ${c.comment.substring(0, 100)}...`,
+                                icon: '/static/img/favicon.png'
+                            });
+                        }
+                    });
+                    
+                    lastCommentCount = data.comments.length;
+                    
+                    // Update tab counter
+                    const commentsTab = document.getElementById('comments-tab');
+                    if (commentsTab) {
+                        commentsTab.innerText = `💬 Worklog (${lastCommentCount})`;
+                    }
+                }
+            });
+    }
+
+    if ("Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission();
+    }
+
+    setInterval(fetchComments, 5000);
+});
+</script>
+<style>
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+</style>
 {% endblock %}

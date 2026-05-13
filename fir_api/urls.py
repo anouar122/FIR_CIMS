@@ -27,6 +27,9 @@ router.register(r"businesslines", views.BusinessLinesViewSet, basename="business
 router.register(r"severities", views.SeverityViewSet, basename="severities")
 router.register(r"categories", views.CategoryViewSet, basename="categories")
 router.register(r"statuses", views.StatusViewSet, basename="statuses")
+router.register(r"assignments", views.AssignmentViewSet, basename="assignments")
+router.register(r"escalations", views.EscalationViewSet, basename="escalations")
+router.register(r"automation", views.AutomationStateViewSet, basename="automation")
 
 # Load plugin API URLs
 for app in INSTALLED_APPS:
@@ -44,4 +47,5 @@ for app in INSTALLED_APPS:
 urlpatterns = [
     re_path(r"^", include(router.urls)),
     re_path(r"^token/", token_views.obtain_auth_token),
+    re_path(r"^webhook/wazuh/", views.AutomationStateViewSet.as_view({'post': 'wazuh_webhook'}), name='wazuh-webhook'),
 ]

@@ -22,6 +22,16 @@ celery_app = Celery(
 )
 
 celery_app.autodiscover_tasks(lambda: settings.INSTALLED_APPS)
+celery_app.conf.beat_schedule = {
+    "incidents-wazuh-poller": {
+        "task": "incidents.tasks.run_wazuh_poller_task",
+        "schedule": getattr(settings, "WAZUH_POLL_INTERVAL_SECONDS", 300),
+    },
+    "incidents-sla-escalation-check": {
+        "task": "incidents.tasks.run_sla_escalation_checks_task",
+        "schedule": getattr(settings, "SOC_SLA_CHECK_INTERVAL_SECONDS", 300),
+    },
+}
 
 if __name__ == "__main__":
     celery_app.start()

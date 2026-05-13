@@ -58,6 +58,7 @@ MIDDLEWARE = (
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "incidents.middleware.UserPresenceMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "axes.middleware.AxesMiddleware",
@@ -79,7 +80,7 @@ MEDIA_ROOT = os.path.join(BASE_DIR, "uploads")
 # Absolute path to the directory static files should be collected to.
 # Don't put anything in this directory yourself; store your static files
 # in apps' "static/" subdirectories and in STATICFILES_DIRS.
-STATIC_ROOT = os.path.join(BASE_DIR, "static")
+STATIC_ROOT = "/var/www/static"
 
 ROOT_URLCONF = "fir.urls"
 
@@ -134,6 +135,7 @@ TEMPLATES = [
                 "django.template.context_processors.static",
                 "django.template.context_processors.request",
                 "django.contrib.messages.context_processors.messages",
+                "incidents.context_processors.tier_processor",
             )
         },
     }
@@ -217,7 +219,7 @@ REST_FRAMEWORK = {
         "%Y-%m-%dT%H:%M:%S.%f",
         "%Y-%m-%dT%H:%M:%S",
     ],
-    "DATETIME_FORMAT": "%Y-%m-%dT%H:%M",
+    "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%S",
     # Any access to the API requires the user to be authenticated.
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     # If you prefer to use default TokenAuthentication using Basic Auth mechanism,
@@ -263,3 +265,21 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LOGIN_REDIRECT_URL = "dashboard:main"
+
+# SOC automation feature flags and defaults
+SOC_AUTOMATION_ENABLED = os.getenv("SOC_AUTOMATION_ENABLED", "true").lower() == "true"
+SOC_SLA_CHECK_INTERVAL_SECONDS = int(os.getenv("SOC_SLA_CHECK_INTERVAL_SECONDS", "300"))
+
+# Wazuh integration (API poll mode)
+WAZUH_API_URL = os.getenv("WAZUH_API_URL", "https://127.0.0.1:55001")
+WAZUH_API_USERNAME = os.getenv("WAZUH_API_USERNAME", "wazuh-wui")
+WAZUH_API_PASSWORD = os.getenv("WAZUH_API_PASSWORD", "MyS3cr37P450r.*-")
+WAZUH_VERIFY_SSL = os.getenv("WAZUH_VERIFY_SSL", "false").lower() == "true"
+WAZUH_TIMEOUT_SECONDS = int(os.getenv("WAZUH_TIMEOUT_SECONDS", "20"))
+WAZUH_POLL_INTERVAL_SECONDS = int(os.getenv("WAZUH_POLL_INTERVAL_SECONDS", "300"))
+WAZUH_SIMULATION_MODE = os.getenv("WAZUH_SIMULATION_MODE", "false").lower() == "true"
+WAZUH_INDEXER_URL = os.getenv("WAZUH_INDEXER_URL", "https://127.0.0.1:9200")
+WAZUH_INDEXER_USERNAME = os.getenv("WAZUH_INDEXER_USERNAME", "admin")
+WAZUH_INDEXER_PASSWORD = os.getenv("WAZUH_INDEXER_PASSWORD", "SecretPassword")
+WAZUH_INDEXER_VERIFY_SSL = os.getenv("WAZUH_INDEXER_VERIFY_SSL", "false").lower() == "true"
+WAZUH_INDEXER_INDEX_PATTERN = os.getenv("WAZUH_INDEXER_INDEX_PATTERN", "wazuh-alerts-*")
