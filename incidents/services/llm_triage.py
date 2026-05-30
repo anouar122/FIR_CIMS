@@ -90,12 +90,33 @@ def _rule_based_triage(alert_data: dict) -> str:
 
     containment = _SEVERITY_CONTAINMENT.get(sev, _SEVERITY_CONTAINMENT["low"])
 
+    # Determine False Positive Verdict
+    is_fp = False
+    fp_confidence = 10
+    fp_justification = "Standard alert severity and pattern."
+    
+    if level < 6:
+        is_fp = True
+        fp_confidence = 85
+        fp_justification = f"Rule level is very low ({level}), which indicates routine system info or standard audit logs rather than active intrusion."
+    elif rule_id.startswith("19003") or "compliance" in description.lower() or "sca" in groups.lower():
+        is_fp = True
+        fp_confidence = 90
+        fp_justification = "System Configuration / SCA Benchmark check. These are audit/compliance items, not active threats, and do not require instant SOC containment."
+
+    verdict_str = "False Positive" if is_fp else "True Positive"
+
     report = f"""### 🤖 AI Triage Summary
 {summary} Rule **{rule_id}** (level {level}) fired on agent **{agent_name}** — classified as **{sev.upper()}** severity. Alert groups: `{groups}`. Rule description: *{description}*.
 
 ### 🎯 MITRE ATT&CK Mapping
 - **Tactic:** {tactic}
 - **Technique:** [{tech_name} ({tech_id})](https://attack.mitre.org/techniques/{tech_id}/)
+
+### ⚖️ AI Verdict
+- **Classification:** {verdict_str}
+- **Confidence Score:** {fp_confidence}%
+- **Justification:** {fp_justification}
 
 ### 🛡️ Recommended Containment Steps
 """
@@ -156,6 +177,7 @@ class LLMTriageService:
         """
         prompt = f"""
 You are an expert Tier 1 SOC Analyst. Analyze the following Wazuh security alert and provide a structured threat report.
+Evaluate carefully if this is a False Positive (e.g. routine administrative tasks, automated compliance/health checks, CIS benchmark audit logs, minor configuration changes) or a True Positive (e.g. credential brute forcing, lateral movement, active exploits, remote shells, privilege escalation).
 
 Alert Data (JSON):
 {json.dumps(alert_data, indent=2)}
@@ -168,6 +190,11 @@ Please provide your report strictly in the following Markdown format:
 ### 🎯 MITRE ATT&CK Mapping
 - **Tactic:** (Identify the tactic)
 - **Technique:** (Identify the technique and ID)
+
+### ⚖️ AI Verdict
+- **Classification:** (True Positive / False Positive)
+- **Confidence Score:** (0-100%)
+- **Justification:** (Provide a clear justification why this is a True Positive or False Positive, analyzing standard indicators, administrative contexts, or low-severity compliance benchmarks)
 
 ### 🛡️ Recommended Containment Steps
 1. (Step 1)
@@ -184,6 +211,32 @@ Do not include any introductory or concluding text, just the requested markdown.
         # Ollama unavailable → deterministic fallback (never shows an error)
         logger.info("Using rule-based triage fallback for alert.")
         return _rule_based_triage(alert_data)
+
+    def parse_verdict(self, ai_report: str) -> dict:
+        """
+        Parses the '### ⚖️ AI Verdict' section out of the generated AI report.
+        Returns a dict with 'classification', 'confidence', and 'justification'.
+        """
+        verdict = {"classification": "True Positive", "confidence": 0, "justification": ""}
+        lines = ai_report.split("\n")
+        for line in lines:
+            if "Classification:" in line:
+                if "False Positive" in line or "false positive" in line.lower():
+                    verdict["classification"] = "False Positive"
+                else:
+                    verdict["classification"] = "True Positive"
+            elif "Confidence Score:" in line or "Confidence:" in line:
+                import re
+                match = re.search(r'(\d+)\s*%', line)
+                if match:
+                    verdict["confidence"] = int(match.group(1))
+                else:
+                    digits = re.findall(r'\d+', line)
+                    if digits:
+                        verdict["confidence"] = int(digits[0])
+            elif "Justification:" in line:
+                verdict["justification"] = line.split("Justification:")[-1].strip().strip("*").strip()
+        return verdict
 
     def generate_handover_summary(self, incident, comments_list: list) -> str:
         """

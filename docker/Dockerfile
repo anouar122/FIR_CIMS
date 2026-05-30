@@ -18,7 +18,7 @@ RUN apk add --update git \
     pip install uwsgitop==0.11 numpy && \
     deactivate
 
-    
+
 COPY . /app
 
 RUN source venv/bin/activate && \

@@ -722,33 +722,70 @@ class AutomationStateViewSet(viewsets.ReadOnlyModelViewSet):
                 incident.description = f"{ai_report}\n\n---\n**Raw Wazuh Alert / Details:**\n{incident.description}"
                 incident.save()
 
-                assign_incident(incident, triggered_by=service_user, automate=True)
-                
-                # Auto-execute Playbook SOAR actions
-                if incident.category and hasattr(incident.category, 'playbook'):
-                    playbook = incident.category.playbook
-                    if playbook:
-                        from incidents.services.wazuh_soar import WazuhSOAR
-                        from incidents.models import PlaybookExecution
-                        from django.utils import timezone
-                        soar = WazuhSOAR()
-                        
-                        for step in playbook.steps.all():
-                            if step.action_key:
-                                result = soar.execute_action(step.action_key, incident)
-                                status_msg = result.get('status', 'unknown')
-                                notes = result.get('message', 'SOAR execution triggered automatically')
-                                
-                                PlaybookExecution.objects.update_or_create(
-                                    incident=incident,
-                                    step=step,
-                                    defaults={
-                                        "is_completed": True,
-                                        "completed_by": service_user,
-                                        "completed_at": timezone.now(),
-                                        "notes": f"Auto-remediation [{status_msg}]: {notes}"
-                                    }
-                                )
+                # Parse AI Verdict for False Positive Detection
+                verdict = llm.parse_verdict(ai_report)
+                is_false_positive = (
+                    verdict.get("classification") == "False Positive"
+                    and verdict.get("confidence", 0) >= 75
+                )
+
+                if is_false_positive:
+                    # Add system comment explaining the auto-mitigation decision
+                    from incidents.models import Comments, Label, LabelGroup
+                    action_group, _ = LabelGroup.objects.get_or_create(name="action")
+                    system_label, _ = Label.objects.get_or_create(
+                        name="Info",
+                        defaults={"group": action_group}
+                    )
+                    Comments.objects.create(
+                        incident=incident,
+                        opened_by=service_user,
+                        comment=(
+                            f"🤖 **AI Auto-Mitigation Engine (False Positive Suppression)**\n\n"
+                            f"The AI triage engine classified this alert as a **False Positive** "
+                            f"with **{verdict.get('confidence')}%** confidence.\n\n"
+                            f"**Justification:** {verdict.get('justification') or 'Matched routine system compliance/administration baseline.'}\n\n"
+                            f"The incident has been automatically resolved and closed to prevent alert fatigue on the active SOC dashboard."
+                        ),
+                        action=system_label
+                    )
+
+                    # Auto-mitigate false positive alert: Close it immediately AFTER saving the comment
+                    # (This prevents the Comments post_save signal from reverting the status back to Open)
+                    closed_status = IncidentStatus.objects.filter(name__iexact="Closed").first()
+                    if not closed_status:
+                        closed_status = IncidentStatus.objects.filter(flag="final").first()
+                    if closed_status:
+                        incident.status = closed_status
+                        incident.save()
+                else:
+                    assign_incident(incident, triggered_by=service_user, automate=True)
+                    
+                    # Auto-execute Playbook SOAR actions
+                    if incident.category and hasattr(incident.category, 'playbook'):
+                        playbook = incident.category.playbook
+                        if playbook:
+                            from incidents.services.wazuh_soar import WazuhSOAR
+                            from incidents.models import PlaybookExecution
+                            from django.utils import timezone
+                            soar = WazuhSOAR()
+                            
+                            for step in playbook.steps.all():
+                                if step.action_key:
+                                    result = soar.execute_action(step.action_key, incident)
+                                    status_msg = result.get('status', 'unknown')
+                                    notes = result.get('message', 'SOAR execution triggered automatically')
+                                    
+                                    PlaybookExecution.objects.update_or_create(
+                                        incident=incident,
+                                        step=step,
+                                        defaults={
+                                            "is_completed": True,
+                                            "completed_by": service_user,
+                                            "completed_at": timezone.now(),
+                                            "notes": f"Auto-remediation [{status_msg}]: {notes}"
+                                        }
+                                    )
 
                 created_count += 1
 
